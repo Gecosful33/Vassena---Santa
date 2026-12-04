@@ -28,8 +28,11 @@ self.addEventListener("activate", function (event) {
 });
 
 self.addEventListener("fetch", function (event) {
-  var request = event.request;
-  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  var request = event.request, url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  // The page checking whether a newer build is online (app.js, askUpdate): straight to
+  // the network, and nothing kept, or every check would leave a copy behind.
+  if (url.searchParams.has("aggiornamento")) return;
   event.respondWith(
     fetch(request, { cache: "no-cache" }).then(function (response) {
       if (response.ok) {

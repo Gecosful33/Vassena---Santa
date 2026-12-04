@@ -16,6 +16,8 @@ on:
   # Un periodo inserito dalla famiglia è un commento nel registro (la issue «Registro di
   # famiglia»): l'aggiornamento parte subito, così la segnalazione «Date da far bloccare al
   # gestore», e con lei la mail di GitHub al proprietario, non aspetta la notte.
+  # Lo stesso vale per il tasto «Aggiorna ora» della pagina, che scrive nel registro una
+  # voce cifrata di sola richiesta (tipo «sync», ignorata da chi rilegge le voci).
   issue_comment:
     types: [created]
 

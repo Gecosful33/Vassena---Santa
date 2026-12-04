@@ -625,6 +625,7 @@ def test_demo_builds_an_openable_page(monkeypatch, capsys, tmp_path, variant):
         datetime(2026, 12, 31, 23, 30, tzinfo=timezone.utc),
         datetime(2028, 2, 29, 12, 0, tzinfo=timezone.utc),
         datetime(2026, 8, 15, 2, 17, tzinfo=timezone.utc),
+        datetime(2026, 12, 4, 6, 0, tzinfo=timezone.utc),  # a random stay right before the free run
     ],
 )
 def test_demo_data_is_valid_on_awkward_dates(moment):
@@ -646,6 +647,10 @@ def test_demo_data_is_valid_on_awkward_dates(moment):
         assert BOOKING not in on_each
         kinds[entry.id] = set(on_each)
     assert kinds == {"demo_blocked_1": {CLOSED}, "demo_shared_1": {CLOSED}, "demo_pending_1": {None}}
+    # The night before the one still for sale is free too: the page offers to start a period there.
+    pending = next(entry for entry in snapshot.entries if entry.id == "demo_pending_1")
+    eve = pending.start - timedelta(days=1)
+    assert not any(s.start <= eve < s.end for s in houses["lago"].stays)
     # Two of them share nights in the same house: the calendar has one bar to draw for both.
     by_id = {entry.id: entry for entry in snapshot.entries}
     first, second = by_id["demo_blocked_1"], by_id["demo_shared_1"]

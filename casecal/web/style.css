@@ -172,6 +172,10 @@ button, input { font: inherit; color: inherit; }
 .top > div { min-width: 0; }
 .top h1 { font-size: 24px; font-weight: 650; letter-spacing: -0.015em; }
 .top .meta { color: var(--text-secondary); font-size: 14px; margin-top: 2px; }
+.top-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; flex: none; }
+.top-actions .btn { white-space: nowrap; }
+/* On a phone the two buttons go one above the other, leaving the title its width. */
+@media (max-width: 559px) { .top-actions { flex-direction: column; align-items: flex-end; } }
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
 @media (min-width: 720px) { .card { padding: 20px; } }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }

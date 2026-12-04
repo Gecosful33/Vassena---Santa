@@ -9,6 +9,9 @@ notte dai portali proprietari dei gestori (Krossbooking) e pubblicata cifrata.
 - **Chiunque abbia la password** può segnare dalla pagina chi usa una casa e quando, e
   correggere o togliere quanto già segnato: lo vedono subito tutti, e per ogni periodo
   la pagina dice se quelle date sono davvero bloccate sul portale del gestore.
+- **Il tasto «Aggiorna ora»** rilegge subito i portali dei gestori, senza aspettare la
+  notte: dopo qualche minuto la pagina si ricarica da sola con i dati nuovi. C'è solo
+  dove è attivo il registro di famiglia (passo 6), perché la richiesta passa da lì.
 - **Il tasto «P&L»** (facoltativo) mette i ricavi netti letti dai portali a confronto con
   le spese annue di ciascuna casa, tenute in un foglio Excel privato: margine, incidenza
   delle trattenute, notti di pareggio.
@@ -31,6 +34,9 @@ ogni notte (GitHub Actions, 02:17 UTC)
 durante il giorno (nel browser di chi apre la pagina)
   └─ lettura delle voci inserite dopo l'ultimo aggiornamento notturno
   └─ ogni inserimento, modifica o eliminazione → una riga cifrata nel registro
+  └─ «Aggiorna ora» → una riga cifrata di sola richiesta nel registro → parte subito
+     lo stesso job della notte → la pagina controlla ogni 30 s il sito e si ricarica
+     appena è online la nuova versione (attesa massima 20 minuti)
 ```
 
 È uno script deterministico, non un agente: nessun modello di linguaggio gira di
