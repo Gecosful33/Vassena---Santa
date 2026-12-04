@@ -64,7 +64,8 @@
     unknown: "M6 6.2a2 2 0 1 1 3.1 1.7c-.7.5-1.1.9-1.1 1.8M8 12.3v.2",
     warning: "M8 2.5l6 10.5H2zM8 6.6v2.9M8 11.4v.2",
     critical: "M8 2.5l6 10.5H2zM8 6.6v2.9M8 11.4v.2",
-    info: "M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11zM8 7.4v3.4M8 5.2v.2"
+    info: "M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11zM8 7.4v3.4M8 5.2v.2",
+    refresh: "M13 8a5 5 0 1 1-1.5-3.6M13 2.8v2.6h-2.6"
   };
 
   function icon(name) {
@@ -213,6 +214,7 @@
   }
 
   function lock() {
+    stopWatching();
     clearKeys();
     hideTip();
     dropSheet();
@@ -256,6 +258,8 @@
     state.store = Store.open(log, { storage: browserStorage() });
     state.cursor = log && typeof log.cursor === "number" ? log.cursor : 0;
     state.sync = { phase: state.store ? "loading" : "off", code: null };
+    updating = { phase: "idle", code: null };
+    watchUpdate();
     render();
     refreshEntries();
   }
@@ -490,7 +494,152 @@
     });
   }
 
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) refreshEntries(); });
+  /* ---------- update on demand ----------
+   * The nightly job also starts whenever the owner's token writes to the family log
+   * (nightly.yml, issue_comment). Asking for an update is therefore one more encrypted
+   * event in the log, of a kind that changes no entry ("sync": skipped by every fold).
+   * The page then watches its own address until the site carries a build newer than the
+   * one on show, and reloads: the remembered key opens the new page without the password. */
+  var UPDATE = "casecal.update";       // this device's pending request: { asked, after }
+  var UPDATE_POLL = 30000;             // how often the published page is checked
+  var UPDATE_WAIT = 20 * 60 * 1000;    // after this, stop waiting and say so
+  var UPDATE_PROBE = "aggiornamento";  // marks the check, which the service worker leaves alone
+  var updating = { phase: "idle", code: null }; // idle | asking | waiting | late | error
+  var updateTimer = null;
+
+  function updateRequest() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(UPDATE) || "null");
+      return saved && typeof saved.asked === "number" && typeof saved.after === "string" ? saved : null;
+    } catch (err) { return null; }
+  }
+  function rememberUpdate(request) {
+    try {
+      if (request) localStorage.setItem(UPDATE, JSON.stringify(request)); else localStorage.removeItem(UPDATE);
+    } catch (err) { /* private mode: the wait lasts as long as this page */ }
+  }
+
+  /** Whether the page can ask for an update: only where the log is GitHub's (not the demo's). */
+  function canUpdate() { return !!(state && state.store && state.store.kind === "github" && state.familyKey); }
+
+  /** When the build of the page now published was made (ms), or null if it cannot be told. */
+  function publishedBuild(key) {
+    return fetch("./?" + UPDATE_PROBE + "=" + Date.now(), { cache: "no-store" }).then(function (response) {
+      if (!response.ok) return null;
+      return response.text();
+    }).then(function (text) {
+      if (!text) return null;
+      var node = new DOMParser().parseFromString(text, "text/html").getElementById("casecal-data");
+      if (!node) return null;
+      return C.unlock(JSON.parse(node.textContent), key).then(function (opened) {
+        // A page this key cannot open was built under a new password: reloading asks for it.
+        return opened ? Date.parse(opened.family.generated_at) : Infinity;
+      });
+    }).catch(function () { return null; });
+  }
+
+  function stopWatching() {
+    if (updateTimer) clearTimeout(updateTimer);
+    updateTimer = null;
+  }
+
+  /** Look once at the page online; reload if it is the newer build, else check again later. */
+  var checking = null;
+  function checkUpdate() {
+    var session = state, request = updateRequest();
+    if (updating.phase !== "waiting" || !request || checking) return checking;
+    stopWatching();
+    checking = publishedBuild(session.familyKey).then(function (built) {
+      checking = null;
+      if (state !== session || updating.phase !== "waiting") return;
+      if (built !== null && built > Date.parse(request.after)) {
+        rememberUpdate(null);
+        location.reload();
+      } else if (Date.now() - request.asked > UPDATE_WAIT) {
+        rememberUpdate(null);
+        updating = { phase: "late", code: null };
+        render(focusedKey());
+      } else {
+        watchLater();
+      }
+    });
+    return checking;
+  }
+  /** The next look, in a while; a page in the background waits until it is looked at again. */
+  function watchLater() {
+    stopWatching();
+    updateTimer = setTimeout(function () { if (!document.hidden) checkUpdate(); else watchLater(); }, UPDATE_POLL);
+  }
+
+  /** Pick up this device's pending request, if any, when a page is opened or one is made. */
+  function watchUpdate() {
+    stopWatching();
+    var request = updateRequest();
+    if (!canUpdate() || !request) return;
+    if (Date.parse(state.family.generated_at) > Date.parse(request.after)) {
+      rememberUpdate(null); // this page is already the newer build
+      return;
+    }
+    if (Date.now() - request.asked > UPDATE_WAIT) {
+      rememberUpdate(null);
+      updating = { phase: "late", code: null };
+      return;
+    }
+    updating = { phase: "waiting", code: null };
+    watchLater();
+  }
+
+  /** Ask for the managers' portals to be read again now, instead of tonight. */
+  function askUpdate() {
+    if (!canUpdate() || updating.phase === "asking" || updating.phase === "waiting") return;
+    var session = state;
+    updating = { phase: "asking", code: null };
+    render("update");
+    var event = { t: "sync", by: myName(), at: new Date().toISOString().replace(/\.\d+Z$/, "Z") };
+    C.encodeEvent(session.familyKey, event).then(function (body) {
+      return session.store.append(body);
+    }).then(function () {
+      rememberUpdate({ asked: Date.now(), after: session.family.generated_at });
+      if (state !== session) return;
+      watchUpdate();
+      render("update");
+    }).catch(function (error) {
+      if (state !== session) return;
+      updating = { phase: "error", code: (error && error.code) || "server" };
+      render("update");
+    });
+  }
+
+  function updateButton() {
+    if (!canUpdate()) return null;
+    var busy = updating.phase === "asking" || updating.phase === "waiting";
+    return el("button", {
+      class: "btn quiet", type: "button", "data-key": "update", disabled: busy || null, onclick: askUpdate,
+      title: "Rilegge subito i portali dei gestori, senza aspettare la notte"
+    }, icon("refresh"), busy ? "In corso…" : "Aggiorna ora");
+  }
+
+  function updateLine() {
+    if (updating.phase === "asking") return el("p", { class: "meta", role: "status", text: "Invio della richiesta…" });
+    if (updating.phase === "waiting") {
+      return el("p", { class: "meta", role: "status",
+        text: "Aggiornamento in corso: la pagina si ricarica da sola appena è pronta (di solito 3–5 minuti)." });
+    }
+    if (updating.phase === "late") {
+      return el("p", { class: "meta", role: "status",
+        text: "L'aggiornamento non è ancora stato pubblicato: riprova più tardi, oppure attendi quello notturno." });
+    }
+    if (updating.phase === "error") {
+      return el("p", { class: "meta", role: "alert", text: "Richiesta non inviata. " + STORE_MESSAGES[updating.code] });
+    }
+    return null;
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) return;
+    refreshEntries();
+    checkUpdate(); // back on the page: no need to wait for the next check
+  });
   setInterval(function () { if (!document.hidden) refreshEntries(); }, 90000);
 
   /* A sheet is a modal dialog laid over the page; it lives outside the redrawn area.
@@ -910,8 +1059,10 @@
     return el("header", { class: "top" },
       el("div", null,
         el("h1", { text: state.family.title || genericTitle }),
-        el("p", { class: "meta", text: "Aggiornato " + stamp(Date.parse(state.family.generated_at)) + " · si aggiorna ogni notte" })),
-      el("button", { class: "btn quiet", type: "button", onclick: lock }, icon("lock"), "Blocca"));
+        el("p", { class: "meta", text: "Aggiornato " + stamp(Date.parse(state.family.generated_at)) + " · si aggiorna ogni notte" }),
+        updateLine()),
+      el("div", { class: "top-actions" }, updateButton(),
+        el("button", { class: "btn quiet", type: "button", onclick: lock }, icon("lock"), "Blocca")));
   }
 
   function banner(kind, iconName, title, text) {

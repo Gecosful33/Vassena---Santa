@@ -46,9 +46,9 @@ def render_page(envelope: Mapping[str, Any], *, title: str) -> str:
     """Inline CSS, JS and the encrypted envelope into one HTML document.
 
     The Content-Security-Policy allows exactly this script and this stylesheet
-    (by hash). The only host the page may talk to is the GitHub API, where the
-    family's own entries are kept as ciphertext; it can load nothing from
-    anywhere, even if a scraped label carried markup.
+    (by hash). The only hosts the page may talk to are the GitHub API, where the
+    family's own entries are kept as ciphertext, and its own site; it can load
+    nothing from anywhere else, even if a scraped label carried markup.
     """
     css = _read("style.css")
     script = "\n".join(_read(name) for name in SCRIPTS)
@@ -63,7 +63,9 @@ def render_page(envelope: Mapping[str, Any], *, title: str) -> str:
             "default-src 'none'",
             f"script-src '{_csp_hash(script)}'",
             f"style-src '{_csp_hash(css)}'",
-            "connect-src https://api.github.com",
+            # The GitHub API (the family's log), and the site itself: after an update is
+            # asked for, the page checks its own address until the new build is online.
+            "connect-src https://api.github.com 'self'",
             "img-src data: 'self'",  # the houses' photos, and the icon the page is installed with
             "manifest-src 'self'",
             "worker-src 'self'",  # sw.js, which keeps the page for when there is no connection

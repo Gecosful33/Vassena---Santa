@@ -271,6 +271,11 @@ test("replaying events the page already shows changes nothing", () => {
   assert.deepEqual(L.foldEvents(events, once), once);
 });
 
+test("a request for an update changes no entry", () => {
+  const known = L.foldEvents([setEvent()], {});
+  assert.deepEqual(L.foldEvents([{ t: "sync", by: "Marco", at: "2026-12-04T10:00:00Z" }], known), known);
+});
+
 test("replay leaves its input alone and skips bad events", () => {
   const known = L.foldEvents([setEvent()], {});
   const later = L.foldEvents([

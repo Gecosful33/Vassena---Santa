@@ -116,6 +116,12 @@ def test_bad_events_are_skipped_without_losing_the_rest():
     assert set(fold(events)) == {"e_k3j9x2m1q8", "e_second0001"}
 
 
+def test_a_request_for_an_update_changes_no_entry():
+    # The page's «Aggiorna ora» writes this event only to start the nightly job.
+    known = fold([{"t": "set", **raw()}])
+    assert fold([{"t": "sync", "by": "Marco", "at": "2026-12-04T10:00:00Z"}], known) == known
+
+
 def test_a_snapshot_replaces_everything_before_it():
     kept = FamilyEntry.from_dict(raw(id="e_kept000001", who="Paolo"))
     events = [

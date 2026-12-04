@@ -64,8 +64,9 @@ def test_the_csp_pins_exactly_the_inlined_code(built):
     assert f"style-src '{_sha256(style)}'" in csp
     assert "default-src 'none'" in csp
     assert "unsafe-inline" not in csp and "unsafe-eval" not in csp
-    # The family's entries live on GitHub as ciphertext: that API is the only host allowed.
-    assert "connect-src https://api.github.com;" in csp
+    # The family's entries live on GitHub as ciphertext: that API is the only other host allowed.
+    # The site itself is allowed so that the page can see when a requested update is online.
+    assert "connect-src https://api.github.com 'self';" in csp
     assert csp.count("https://") == 1
 
 

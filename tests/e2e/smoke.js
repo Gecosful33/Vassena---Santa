@@ -56,7 +56,8 @@ print(json.dumps({"kinds": [event["t"] for event in events],
 
 function serve(directory) {
   const server = http.createServer((request, response) => {
-    const name = request.url === "/" ? "index.html" : path.basename(request.url.split("?")[0]);
+    const address = request.url.split("?")[0]; // the page checks "/?aggiornamento=…" for a newer build
+    const name = address === "/" ? "index.html" : path.basename(address);
     fs.readFile(path.join(directory, name), (error, body) => {
       if (error) { response.writeHead(404); response.end(); return; }
       response.writeHead(200, { "Content-Type": name.endsWith(".html") ? "text/html; charset=utf-8" : "text/plain" });
@@ -398,6 +399,8 @@ async function main() {
   await page.fill("#pw", PASSWORD);
   await page.click("button[type=submit]");
   await page.waitForSelector(".shell");
+  // The demo has no nightly job to start: no «Aggiorna ora».
+  assert.equal(await page.locator('[data-key="update"]').count(), 0);
   // A tab for each house and none for all of them together; the first house is on show.
   // After the houses, the profit and loss: the demo knows what they cost.
   assert.deepEqual(await page.locator(".seg input[name=house] + span").allInnerTexts(), ["Casa Mare", "Casa Lago", "P&L"]);
@@ -1062,6 +1065,29 @@ async function main() {
   await press(desk.page, '[data-key="sync-retry"]');
   await waitForNames(desk.page, [...demoNames, "Nonno Piero", "Zia Carla", "Salvato al terzo tentativo"]);
   apiFailuresExpected = false;
+
+  // «Aggiorna ora»: one more comment in the log (it is what starts the nightly job), then the
+  // page waits for a newer build to be online and reloads itself into it.
+  const builtBefore = await desk.page.evaluate(() => document.getElementById("casecal-data").textContent);
+  assert.equal(await phone.page.locator('[data-key="update"]').innerText(), "Aggiorna ora");
+  const commentsBefore = github.comments.length;
+  await press(desk.page, '[data-key="update"]');
+  await desk.page.waitForFunction(() => /Aggiornamento in corso/.test(document.querySelector(".top").textContent));
+  assert.equal(github.comments.length, commentsBefore + 1, "asking for an update is one comment");
+  assert.ok(await desk.page.locator('[data-key="update"]').isDisabled(), "asked once, not twice");
+  await shot(desk.page, "12-update-asked", false);
+  // Still the same build online: the page keeps waiting.
+  await comeBack(desk.page);
+  await desk.page.waitForTimeout(500);
+  assert.match(await desk.page.locator(".top").innerText(), /Aggiornamento in corso/);
+  // The job publishes (its build time is to the second): the page reloads into it.
+  await desk.page.waitForTimeout(1100);
+  execFileSync("python3", ["-c", BUILD_LOG_PAGE, logDir], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
+  await comeBack(desk.page);
+  await desk.page.waitForFunction((old) => document.getElementById("casecal-data").textContent !== old, builtBefore);
+  await desk.page.waitForSelector('[data-key="update"]:not([disabled])');
+  assert.doesNotMatch(await desk.page.locator(".top").innerText(), /Aggiornamento in corso/);
+  await waitForNames(desk.page, [...demoNames, "Nonno Piero", "Zia Carla", "Salvato al terzo tentativo"]);
   await phone.context.close();
   await desk.context.close();
   logServer.close();
@@ -1070,7 +1096,7 @@ async function main() {
   const dump = path.join(logDir, "comments.json");
   fs.writeFileSync(dump, JSON.stringify(github.comments));
   const read = JSON.parse(execFileSync("python3", ["-c", READ_LOG_BACK, dump], { cwd: ROOT, encoding: "utf8" }));
-  assert.deepEqual(read.kinds, ["set", "set", "set", "set", "del", "set"]);
+  assert.deepEqual(read.kinds, ["set", "set", "set", "set", "del", "set", "sync"]);
   assert.deepEqual(read.entries, [["Nonno Piero", "Marco", ""], ["Salvato al terzo tentativo", "Marco", ""], ["Zia Carla", "Giulia", ""]]);
   fs.rmSync(logDir, { recursive: true, force: true });
 
