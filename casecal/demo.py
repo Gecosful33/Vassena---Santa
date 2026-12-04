@@ -175,8 +175,11 @@ def _demo_entries(today: date, sea_stays: list[Stay], lake_stays: list[Stay], en
                                    rossi, "", "Paolo", stamp))
         entries.append(FamilyEntry("demo_shared_1", "mare", blocked.start + 4 * _ONE_DAY, blocked.start + 9 * _ONE_DAY,
                                    bianchi, "arriviamo il mercoledì", "Giulia", stamp))
-    free = _free_run(lake_stays, today + 15 * _ONE_DAY, 4, end)
+    # One more free night is looked for and left before it: from that free day the page
+    # proposes a new period, which must not run into this one (tests/e2e/smoke.js).
+    free = _free_run(lake_stays, today + 15 * _ONE_DAY, 5, end)
     if free:  # on dates still open for sale: the manager has to block them
+        free += _ONE_DAY
         entries.append(FamilyEntry("demo_pending_1", "lago", free, free + 4 * _ONE_DAY,
                                    bianchi, "con gli zii", "Giulia", stamp))
     return entries
