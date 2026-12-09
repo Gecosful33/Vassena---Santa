@@ -261,14 +261,18 @@ def _demo_status(now: datetime) -> dict:
         "houses": {
             "mare": {
                 "wifi": {"label": "Router con SIM", "state": "online"},
-                "climate": [{"label": "Riscaldamento", "app": "myVAILLANT", "state": "on", "mode": "heat",
-                             "units": 1, "running": 1, "room": 19.5, "target": 20.0}],
+                "climate": [
+                    {"label": "Riscaldamento", "app": "myVAILLANT", "state": "on", "mode": "heat",
+                     "units": 1, "running": 1, "room": 19.5, "target": 20.0},
+                    # An app the house names, whose account is not set: never asked, so not "unread".
+                    {"label": "Condizionatori", "app": "Daikin Onecta", "state": "unknown", "reason": "no_account"},
+                ],
             },
             "lago": {
                 "wifi": {"label": "Fibra", "state": "online"},
                 "climate": [
                     {"label": "Piano sopra", "app": "Daikin Onecta", "state": "off", "units": 3, "running": 0, "room": 17.2},
-                    {"label": "Piano sotto", "app": "Airzone Cloud", "state": "unknown"},
+                    {"label": "Piano sotto", "app": "Airzone Cloud", "state": "unknown"},  # a reading that failed
                 ],
                 "lake": {"name": "Lago di Como", "attention_cm": 100.0, "alarm_cm": 120.0, "history": history,
                          "source": "laghi.net", "level_cm": 104.5, "read_at": iso_utc(read_at), "stage": "attention",

@@ -289,6 +289,11 @@ async function main() {
     };
   });
   const figures = (page) => page.locator("section.card", { hasText: "Area proprietà" });
+  /** The control panel of the house on show: what each box says, and the note under it. */
+  const gauges = (page) => page.locator(".panel .gauge").evaluateAll((boxes) => Object.fromEntries(boxes.map((box) => [
+    box.querySelector(".label").firstChild.textContent,
+    [box.querySelector(".value").textContent, (box.querySelector(".note") || {}).textContent || null]
+  ])));
 
   /* ---- helpers for the profit and loss ---- */
   /** The tab after the houses: the profit and loss of all of them. */
@@ -445,6 +450,12 @@ async function main() {
   assert.ok(labels.some((text) => /ospiti/.test(text)), "guest counts written inside bars");
   assert.equal(await page.getByText("Soggiorni e blocchi").count(), 0, "the calendar is not repeated as a table");
   assert.equal(await page.locator(".day.today").count(), 1);
+  // The control panel: an app whose account is not set was never asked, and the box says
+  // that, not that the app "did not answer".
+  const seaPanel = await gauges(page);
+  assert.deepEqual(seaPanel["WiFi"], ["Online", "Le unità del clima sono collegate."]);
+  assert.match(seaPanel["Riscaldamento"][0], /^Acceso · riscaldamento$/);
+  assert.deepEqual(seaPanel["Condizionatori"], ["Non collegato", "Account dell'app non ancora configurato."]);
   await noSidewaysScroll(page);
   await tablesKeepTheirShape(page, 2); // guests to come and monthly statistics of the house
 
@@ -566,6 +577,11 @@ async function main() {
   // The other house: its own hue, guests, family periods and figures, and nothing of the first.
   await showHouse(page, "Casa Lago");
   assert.equal(await page.locator(".house").count(), 1);
+  // Its panel: here the app has its account and did not answer the last reading.
+  const lakePanel = await gauges(page);
+  assert.deepEqual(lakePanel["Piano sotto"], ["Non rilevato", "L'app non ha risposto all'ultima lettura."]);
+  assert.equal(lakePanel["Piano sopra"][0], "Spento");
+  assert.ok("Altezza idrometrica" in lakePanel && !("Condizionatori" in lakePanel), "each house has its own panel");
   assert.equal(await page.locator(".lane.p0").count(), 0);
   assert.ok((await page.locator(".lane.p1").count()) > 0, "the house keeps its own hue");
   assert.equal(await colour(".house.p1 .swatch", "backgroundColor"), "rgb(235, 104, 52)");

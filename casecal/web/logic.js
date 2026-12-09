@@ -782,6 +782,11 @@ var CaseCalLogic = (function () {
   /**
    * What the panel has to show of one house, or null where the house has none. Everything
    * is checked here: the page draws only what has the shape the job gives it.
+   *
+   * Where a state is "unknown", `reason` says why if the job did: "no_account" (the app's
+   * account is not set, and nothing was asked) or "no_units" (the account holds no unit of
+   * this house). Null is a reading that failed, and every row of a page published before
+   * the job gave reasons.
    */
   function panelOf(status, houseId, nowMs) {
     var held = status && status.houses && typeof status.houses === "object" ? status.houses[houseId] : null;
@@ -790,19 +795,22 @@ var CaseCalLogic = (function () {
     function text(value) { return typeof value === "string" && value.trim() ? value.trim().slice(0, 60) : null; }
     function number(value) { return typeof value === "number" && isFinite(value) ? value : null; }
     function among(value, allowed) { return allowed.indexOf(value) >= 0 ? value : null; }
+    function reason(state, value) { return state === "unknown" ? among(value, ["no_account", "no_units"]) : null; }
     var panel = {
       checkedAt: isFinite(checked) ? checked : null,
       stale: !isFinite(checked) || nowMs - checked > PANEL_STALE_MS,
       wifi: null, climate: [], lake: null
     };
     if (held.wifi && typeof held.wifi === "object") {
-      panel.wifi = { label: text(held.wifi.label), state: among(held.wifi.state, ["online", "offline"]) || "unknown" };
+      var wifi = among(held.wifi.state, ["online", "offline"]) || "unknown";
+      panel.wifi = { label: text(held.wifi.label), state: wifi, reason: reason(wifi, held.wifi.reason) };
     }
     (Array.isArray(held.climate) ? held.climate : []).slice(0, 6).forEach(function (row) {
       if (!row || typeof row !== "object" || !text(row.label)) return;
+      var state = among(row.state, ["on", "off", "offline"]) || "unknown";
       panel.climate.push({
         label: text(row.label), app: text(row.app),
-        state: among(row.state, ["on", "off", "offline"]) || "unknown",
+        state: state, reason: reason(state, row.reason),
         mode: among(row.mode, ["heat", "cool", "auto", "dry", "fan"]),
         units: number(row.units), running: number(row.running), room: number(row.room), target: number(row.target)
       });

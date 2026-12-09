@@ -101,7 +101,8 @@ jobs:
           COSTS_R2_SECRET_ACCESS_KEY: ${{ secrets.COSTS_R2_SECRET_ACCESS_KEY }}
           # Facoltativi: gli account delle app del clima, per il pannello di controllo (WiFi,
           # riscaldamento e raffrescamento; vedi README, passo 9). Una app senza i suoi secret
-          # resta semplicemente «non collegata». Il livello del lago non ne richiede.
+          # non viene interrogata: il pannello la mostra come «Non collegato», e non è un
+          # errore. Il livello del lago non ne richiede.
           AIRZONE_USER: ${{ secrets.AIRZONE_USER }}
           AIRZONE_PASS: ${{ secrets.AIRZONE_PASS }}
           VAILLANT_USER: ${{ secrets.VAILLANT_USER }}

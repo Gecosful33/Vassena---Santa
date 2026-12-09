@@ -836,6 +836,9 @@ test("the control panel shows only what has the shape the job gives it", () => {
           { label: "Piano sopra", app: "Daikin Onecta", state: "on", mode: "heat", units: 3, running: 1, room: 19.5, target: 21 },
           { label: "Piano sotto", state: "<b>", mode: "plasma" },
           { state: "on" },
+          { label: "Taverna", app: "Airzone Cloud", state: "unknown", reason: "no_account" },
+          { label: "Mansarda", state: "unknown", reason: "no_units" },
+          { label: "Studio", state: "unknown", reason: "<b>" },
         ],
         lake: {
           name: "Lago di Como", attention_cm: 100, alarm_cm: 120, level_cm: 104.5, read_at: "2026-11-25T10:00:00Z",
@@ -848,9 +851,22 @@ test("the control panel shows only what has the shape the job gives it", () => {
   };
   const panel = L.panelOf(status, "vassena", now);
   assert.equal(panel.stale, false);
-  assert.deepEqual(panel.wifi, { label: "Eolo", state: "online" });
-  assert.equal(panel.climate.length, 2); // a row without a name is not shown
+  assert.deepEqual(panel.wifi, { label: "Eolo", state: "online", reason: null });
+  assert.equal(panel.climate.length, 5); // a row without a name is not shown
   assert.deepEqual([panel.climate[1].state, panel.climate[1].mode], ["unknown", null]);
+  // Why a state is unknown: an app never asked is told apart from one that did not answer.
+  // A row with no reason is a reading that failed, and every row of a page published before.
+  assert.deepEqual(panel.climate.map((row) => [row.state, row.reason]), [
+    ["on", null], ["unknown", null], ["unknown", "no_account"], ["unknown", "no_units"],
+    ["unknown", null], // a reason the page does not know
+  ]);
+  const only = (house) => L.panelOf({ checked_at: status.checked_at, houses: { a: house } }, "a", now);
+  // A state that is known needs no reason, and is given none.
+  assert.equal(only({ climate: [{ label: "Garage", state: "off", reason: "no_account" }] }).climate[0].reason, null);
+  const wifi = (held) => only({ wifi: held }).wifi;
+  assert.deepEqual(wifi({ label: "SIM", state: "unknown", reason: "no_account" }), { label: "SIM", state: "unknown", reason: "no_account" });
+  assert.deepEqual(wifi({ state: "unknown" }), { label: null, state: "unknown", reason: null });
+  assert.deepEqual(wifi({ state: "offline", reason: "no_units" }), { label: null, state: "offline", reason: null });
   // The level says attention whatever the stage beside it says.
   assert.equal(panel.lake.stage, "attention");
   assert.ok(Math.abs(panel.lake.change.cm - 5.4) < 1e-9 && panel.lake.change.hours === 6);
