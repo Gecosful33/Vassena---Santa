@@ -8,7 +8,9 @@ units, which reach their cloud through it; the lake's level is public (see
 
 What a house has is said in ``properties.toml``; the accounts are secrets. A
 source that cannot be read is shown as "not read", never as off: a panel that
-guessed would be worse than none. Nothing here can stop the calendar.
+guessed would be worse than none. Why it was not read is told apart: an app
+whose account is not set was never asked, and the page must not say of it that
+it "did not answer". Nothing here can stop the calendar.
 
 The states travel in the encrypted part of the page, with the calendar. The
 public log only ever says which source was read and what kind of error another
@@ -28,6 +30,10 @@ from .model import iso_utc, parse_utc
 
 ONLINE, OFFLINE, UNKNOWN = "online", "offline", "unknown"
 ON, OFF = "on", "off"
+# Why a state is unknown, where it is not that a reading failed (a failed reading
+# gives no reason: its row is the one the pages already online were given).
+NO_ACCOUNT = "no_account"  # the app's secrets are not set: nothing was asked
+NO_UNITS = "no_units"  # the account was read, and holds no unit of this house
 
 DeviceReader = Callable[[str, Mapping[str, str]], Sequence[Device]]
 LakeReader = Callable[[str], lakes.LakeReading]
@@ -63,17 +69,22 @@ def _mean(values: Sequence[float | None]) -> float | None:
     return round(sum(known) / len(known), 1) if known else None
 
 
-def climate_entry(entry: ClimateConfig, devices: Sequence[Device] | None) -> dict[str, Any]:
+def climate_entry(entry: ClimateConfig, devices: Sequence[Device] | None, *, account: bool = True) -> dict[str, Any]:
     """One row of the panel: the units of one app in one house, taken together.
 
-    ``devices`` is ``None`` when the app's cloud could not be read.
+    ``devices`` is ``None`` when the app's cloud was not read: because its
+    account is not set (``account`` is false, and nothing was asked) or because
+    the reading failed.
     """
     row: dict[str, Any] = {"label": entry.label, "app": SOURCES[entry.source].label, "state": UNKNOWN}
     if devices is None:
+        if not account:
+            row["reason"] = NO_ACCOUNT
         return row
     mine = _matching(devices, entry.only)
     if not mine:
-        return row  # an account with no unit of this house: nothing can be said
+        row["reason"] = NO_UNITS  # nothing can be said, and not because the app kept silent
+        return row
     reachable = [device for device in mine if device.online is not False]
     if not reachable:
         row["state"] = OFFLINE
@@ -99,14 +110,22 @@ def wifi_entry(label: str | None, readings: Sequence[Sequence[Device] | None]) -
     A unit that its cloud sees is proof that the WiFi works. Units that are all
     out of reach are the sign that it does not (or that the power is out, which
     calls for the same visit). No unit read: nothing is known.
+
+    ``readings`` are those of the house's apps whose account is set, each the
+    units of this house or ``None`` where the reading failed. None at all: no
+    app was asked. All read, and all empty: there is no unit to judge from.
     """
     seen = [device for devices in readings if devices is not None for device in devices if device.online is not None]
-    state = UNKNOWN
+    row: dict[str, Any] = {"label": label, "state": UNKNOWN}
     if any(device.online for device in seen):
-        state = ONLINE
+        row["state"] = ONLINE
     elif seen:
-        state = OFFLINE
-    return {"label": label, "state": state}
+        row["state"] = OFFLINE
+    elif not readings:
+        row["reason"] = NO_ACCOUNT
+    elif all(devices is not None and not devices for devices in readings):
+        row["reason"] = NO_UNITS
+    return row
 
 
 def lake_entry(
@@ -189,9 +208,13 @@ def collect_status(
             readings = [
                 None if by_source[entry.source] is None else _matching(by_source[entry.source], entry.only)
                 for entry in prop.climate
+                if entry.source not in report.off
             ]
             house["wifi"] = wifi_entry(prop.wifi, readings)
-            house["climate"] = [climate_entry(entry, by_source[entry.source]) for entry in prop.climate]
+            house["climate"] = [
+                climate_entry(entry, by_source[entry.source], account=entry.source not in report.off)
+                for entry in prop.climate
+            ]
         if prop.lake:
             reading = None
             try:

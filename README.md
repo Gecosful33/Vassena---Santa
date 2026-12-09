@@ -256,8 +256,9 @@ quella già pubblicata e il job lo segnala.
 In testa a ogni casa la pagina può mostrare un pannello con tre cose: se il **WiFi** è
 online, se **riscaldamento e raffrescamento** sono accesi e, per la casa sul lago, quanto
 è **alto il lago**. Cosa mostra ogni casa lo dice `properties.toml` (`wifi`, `climate`,
-`lake`); gli account delle app stanno nei secret. Una fonte senza i suoi secret resta
-«Non rilevato», e non è un errore.
+`lake`); gli account delle app stanno nei secret. Un'app senza i suoi secret è mostrata
+come «Non collegato», e non è un errore: nessuna lettura viene tentata, e il log lo dice
+con `pannello di controllo: non configurati … (secret assenti)`.
 
 Il pannello si aggiorna **ogni ora** con il workflow «Pannello di controllo»
 (`.github/workflows/status.yml`), che ripubblica la pagina già online cambiando solo il
@@ -286,6 +287,14 @@ l'account principale. Airzone e Vaillant non pubblicano un'interfaccia per quest
 il programma fa ciò che fa l'app, e un loro cambiamento può interrompere la lettura
 finché il codice non viene adeguato (il pannello mostra «Non rilevato»).
 
+Quando di un'app non si conosce lo stato, il riquadro dice perché:
+
+| Il riquadro dice | Significa | Cosa fare |
+|---|---|---|
+| «Non collegato» · «Account dell'app non ancora configurato.» | i secret di quell'app mancano o sono vuoti: l'app non è stata interrogata | salvare i secret della tabella qui sopra; finché mancano non è un errore |
+| «Non rilevato» · «L'app non ha risposto all'ultima lettura.» | i secret ci sono, ma la lettura è fallita (servizio non raggiungibile, accesso rifiutato, risposta cambiata) | il log riporta l'avviso `pannello: … stato non letto (…)` con il tipo di errore; se si ripete, controllare le credenziali |
+| «Nessuna unità» · «L'account dell'app non ha unità di questa casa.» | l'account è stato letto, ma non contiene unità di questa casa | dall'app, dare all'utente del calendario l'accesso all'impianto |
+
 Daikin ha un'interfaccia ufficiale, che richiede un'autorizzazione fatta una volta a mano:
 
 1. su <https://developer.cloud.daikineurope.com> entra **con lo stesso account dell'app
@@ -305,7 +314,8 @@ lettura all'ora ne usa 24.
 **Il WiFi** non ha una fonte propria (né il router con SIM né Eolo espongono uno stato
 leggibile da fuori): è «Online» se almeno un'unità del clima della casa è vista dal suo
 servizio, «Offline» se nessuna lo è (WiFi o corrente assenti), «Non rilevato» se nessuna
-app ha risposto.
+app ha risposto. Se nessuna app della casa è collegata (o gli account collegati non hanno
+unità di quella casa) non c'è nulla da cui ricavarlo: il riquadro dice «Non rilevabile».
 
 ## Cosa mostra la pagina
 

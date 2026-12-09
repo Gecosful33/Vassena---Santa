@@ -1188,7 +1188,11 @@
 
   function climateGauge(row) {
     var value = "Non rilevato", tone = "unknown", note = "L'app non ha risposto all'ultima lettura.";
-    if (row.state === "offline") {
+    if (row.reason === "no_account") { // never asked: not a reading that failed
+      value = "Non collegato"; note = "Account dell'app non ancora configurato.";
+    } else if (row.reason === "no_units") {
+      value = "Nessuna unità"; note = "L'account dell'app non ha unità di questa casa.";
+    } else if (row.state === "offline") {
       value = "Non raggiungibile"; tone = "bad"; note = "L'unità non è collegata al suo servizio.";
     } else if (row.state === "off") {
       value = "Spento"; tone = "idle"; note = row.room !== null ? "In casa " + degrees(row.room) : null;
@@ -1234,12 +1238,17 @@
     var panel = prop ? L.panelOf(state.family.status, prop.id, Date.now()) : null;
     if (!panel) return null;
     var lake = panel.lake;
+    // The WiFi is told by the units of the climate: with no app to ask, or no unit of this
+    // house in the accounts, it cannot be told at all, which is not an app that kept silent.
     var wifi = panel.wifi && gauge(
       panel.wifi.state === "online" ? "good" : panel.wifi.state === "offline" ? "bad" : "unknown",
       "WiFi",
-      panel.wifi.state === "online" ? "Online" : panel.wifi.state === "offline" ? "Offline" : "Non rilevato",
+      panel.wifi.state === "online" ? "Online" : panel.wifi.state === "offline" ? "Offline"
+        : panel.wifi.reason ? "Non rilevabile" : "Non rilevato",
       panel.wifi.state === "online" ? "Le unità del clima sono collegate."
         : panel.wifi.state === "offline" ? "Nessuna unità del clima è raggiungibile: WiFi o corrente assenti."
+        : panel.wifi.reason === "no_account" ? "Nessuna app del clima è collegata: lo stato del WiFi si ricava da quelle."
+        : panel.wifi.reason === "no_units" ? "Le app collegate non hanno unità di questa casa: lo stato del WiFi si ricava da quelle."
         : "Nessuna app del clima ha risposto all'ultima lettura.",
       panel.wifi.label);
     return el("section", { class: "card panel p" + prop.index, "aria-label": "Pannello di controllo di " + prop.label },

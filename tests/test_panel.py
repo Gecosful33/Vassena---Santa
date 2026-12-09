@@ -154,18 +154,59 @@ def test_a_source_that_fails_is_unknown_never_off_and_the_log_gets_no_detail():
         "daikin": [Device("Sala", False)],
         "airzone": KeyError("Casa di Mario"),
     }, level=None)
-    assert built["houses"]["santa"]["wifi"]["state"] == "unknown"
-    assert built["houses"]["santa"]["climate"][0]["state"] == "unknown"
+    # The app was asked and did not answer: the row the pages already online were given, and no reason.
+    assert built["houses"]["santa"]["wifi"] == {"label": "SIM", "state": "unknown"}
+    assert built["houses"]["santa"]["climate"] == [{"label": "Riscaldamento", "app": "myVAILLANT", "state": "unknown"}]
     assert built["houses"]["vassena"]["wifi"]["state"] == "offline"  # all that answered are out of reach
+    assert built["houses"]["vassena"]["climate"][1] == {"label": "Piano sotto", "app": "Airzone Cloud", "state": "unknown"}
     assert "level_cm" not in built["houses"]["vassena"]["lake"]
     assert len(report.warnings) == 3 and not any("Mario" in note for note in report.warnings)
 
 
-def test_a_source_without_its_secrets_is_off_and_is_not_asked():
-    built, report = collect({"vaillant": AssertionError("asked"), "daikin": [], "airzone": []},
-                            environ={k: v for k, v in SECRETS.items() if not k.startswith("VAILLANT")})
-    assert report.off == ["vaillant"] and not report.warnings
-    assert built["houses"]["santa"]["climate"][0]["state"] == "unknown"
+def without(*sources):
+    """The secrets as the workflow gives them where those of these sources were never saved: empty."""
+    return {name: "" if name.startswith(tuple(source.upper() for source in sources)) else value
+            for name, value in SECRETS.items()}
+
+
+def test_a_source_without_its_secrets_is_not_asked_and_is_told_apart_from_one_that_did_not_answer():
+    asked = AssertionError("asked")
+    units = [Device("Sala", True, False)]
+    built, report = collect({"vaillant": asked, "daikin": units, "airzone": asked}, environ=without("airzone", "vaillant"))
+    assert report.off == ["airzone", "vaillant"] and not report.warnings
+    santa, vassena = built["houses"]["santa"], built["houses"]["vassena"]
+    assert santa["climate"] == [{"label": "Riscaldamento", "app": "myVAILLANT", "state": "unknown", "reason": "no_account"}]
+    assert santa["wifi"] == {"label": "SIM", "state": "unknown", "reason": "no_account"}  # no app to tell it from
+    assert vassena["climate"][1] == {"label": "Piano sotto", "app": "Airzone Cloud", "state": "unknown", "reason": "no_account"}
+    assert vassena["climate"][0]["state"] == "off" and "reason" not in vassena["climate"][0]
+    assert vassena["wifi"] == {"label": "Eolo", "state": "online"}  # the app that is set is enough
+    # A secret of blanks, or one of the two alone, is no account either.
+    partly = dict(SECRETS, AIRZONE_PASS="  ")
+    assert collect({"vaillant": [], "daikin": [], "airzone": asked}, environ=partly)[1].off == ["airzone"]
+    # The account is set and the reading fails: the app was asked, and that is what the page goes on saying.
+    built, report = collect({"vaillant": [], "daikin": units, "airzone": DeviceError("Airzone Cloud non raggiungibile (Timeout)")})
+    assert built["houses"]["vassena"]["climate"][1] == {"label": "Piano sotto", "app": "Airzone Cloud", "state": "unknown"}
+    assert not report.off and len(report.warnings) == 1
+
+
+def test_an_account_with_no_unit_of_the_house_says_so():
+    built, report = collect({"vaillant": [], "daikin": [], "airzone": []})
+    assert sorted(report.read) == ["airzone", "daikin", "lago", "vaillant"] and not report.warnings and not report.off
+    assert built["houses"]["santa"]["climate"] == [{"label": "Riscaldamento", "app": "myVAILLANT", "state": "unknown", "reason": "no_units"}]
+    assert built["houses"]["santa"]["wifi"] == {"label": "SIM", "state": "unknown", "reason": "no_units"}
+    # The units are another house's: `only` leaves none of them.
+    entry = ClimateConfig("daikin", "Piano sopra", only="vassena")
+    assert status.climate_entry(entry, [Device("Santa · Sala", True, True, HEAT)])["reason"] == "no_units"
+    assert status.climate_entry(entry, [Device("Vassena · Sala", True, True, HEAT)])["state"] == "on"
+
+
+def test_the_wifi_gives_a_reason_only_where_no_reading_failed():
+    wifi = lambda *readings: status.wifi_entry("Eolo", readings).get("reason")  # noqa: E731
+    assert wifi() == "no_account"  # no app of the house has its account
+    assert wifi([]) == wifi([], []) == "no_units"  # one app without its account, the other with no unit here
+    assert wifi(None) is None and wifi(None, []) is None  # an app that did not answer may hold the units
+    assert wifi([Device("Sala", None)]) is None  # a unit that does not say whether it is seen
+    assert status.wifi_entry("Eolo", [[], [Device("Sala", False)]]) == {"label": "Eolo", "state": "offline"}
 
 
 def test_the_lakes_history_is_carried_on_and_an_old_reading_is_not_a_level():
