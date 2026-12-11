@@ -351,6 +351,8 @@ def test_vaillant_signs_in_as_the_app_does_and_reads_the_zones():
     assert web.asked[2][2]["data"]["username"] == "u" and web.asked[2][2]["data"]["altcha"]
     assert web.asked[3][2]["data"]["code"] == "the-code"
     assert web.asked[7][1].endswith("/end-user-app-api/v1/systems/sys%2F1/tli")
+    # Never as `requests` names itself: the gateway in front of the login answers that with 403.
+    assert all(kwargs["headers"]["User-Agent"] == "okhttp/4.9.2" for _, _, kwargs in web.asked)
     # A control of a kind not known: the connection is still told, the heating is not guessed.
     assert devices.vaillant_devices("Casa", False, None) == [Device("Casa", False)]
     off = dict(system, configuration={"zones": [{"index": 0, "heating": {"operationModeHeating": "OFF"}}]})
