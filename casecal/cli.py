@@ -30,6 +30,7 @@ from .sync import (
     costs_state,
     family_state,
     photos_state,
+    rules_state,
     previous_from_site,
     publish,
     refresh_status,
@@ -208,6 +209,19 @@ def cmd_sync(args: argparse.Namespace) -> int:
     if photos.stray and len(photos.fresh) < len(config.properties):
         # How many, never which: what a file is called is its owner's business.
         _say(f"foto: nel bucket ci sono {photos.stray} immagini che non portano il nome di una casa")
+    # The house rules, from the Word document kept beside that workbook: optional too.
+    rules = rules_state(
+        config,
+        url=os.environ.get("COSTS_R2_URL", "").strip() or None,
+        key_id=os.environ.get("COSTS_R2_ACCESS_KEY_ID", "").strip() or None,
+        secret=os.environ.get("COSTS_R2_SECRET_ACCESS_KEY", "").strip() or None,
+        load_previous=load_previous,
+    )
+    snapshot.rules = rules.rules
+    if rules.warnings:
+        report.warnings["regole"] = rules.warnings
+    if rules.fresh:
+        _say("regole: lette")
     # The owner's alert: written by the workflow's own token (ALERTS_TOKEN), so that
     # GitHub notifies the owner; a token of the owner's would write as the owner.
     alert, alert_problem = alert_owner(

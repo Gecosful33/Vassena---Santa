@@ -307,6 +307,28 @@ leggibile da fuori): è «Online» se almeno un'unità del clima della casa è v
 servizio, «Offline» se nessuna lo è (WiFi o corrente assenti), «Non rilevato» se nessuna
 app ha risposto.
 
+### 10. Le regole della casa (facoltativo)
+
+Una scheda «Regole», accanto a «P&L», con l'accordo di famiglia sull'uso e l'affitto
+delle case. Il testo nomina le persone della famiglia, quindi non entra nel repository:
+sta nello stesso bucket del passo 7, accanto al foglio delle spese, e il job lo legge con
+la stessa chiave. Non servono altri secret.
+
+1. Caricare nel bucket, accanto al foglio, il documento Word (`.docx`) dell'accordo,
+   con qualunque nome. Deve essere l'unico file `.docx` in quella cartella.
+2. Conta solo la **prima pagina**: tutto ciò che segue la prima interruzione di pagina
+   (appendici, immagini, estratti del foglio) resta fuori. Il primo paragrafo diventa il
+   titolo, le righe centrate subito sotto il sottotitolo, i paragrafi che iniziano con un
+   numero («1.», «2)») le regole numerate; gli altri restano testo. Del documento si
+   tengono solo le parole e, dentro un paragrafo, grassetto, corsivo e sottolineato.
+3. `Actions → Aggiornamento notturno → Run workflow`. Nel log compare `regole: lette`.
+
+Per aggiornare le regole basta ricaricare il documento: la pagina le prende alla
+lettura notturna successiva. Senza documento non c'è la scheda, e non è un errore; se
+una notte il documento non si scarica o non si legge (o i `.docx` sono più d'uno), la
+pagina tiene le regole già pubblicate e il job lo segnala. Le regole viaggiano nella
+parte cifrata della pagina, con il calendario: le legge chiunque abbia la password.
+
 ## Cosa mostra la pagina
 
 Con la password si vede tutto. In alto c'è una scheda per casa, con la sua foto se è
@@ -680,6 +702,7 @@ le variabili d'ambiente del passo 1, e quelle del passo 7 per il P&L).
 | `casecal/familylog.py` | registro di famiglia su GitHub: lettura notturna e impostazioni per la pagina |
 | `casecal/alerts.py` | segnalazione al proprietario delle date da far bloccare |
 | `casecal/costs.py` | foglio Excel delle spese → voci per casa, con i suoi controlli |
+| `casecal/rules.py` | regole della casa: prima pagina del documento Word → paragrafi da mostrare |
 | `casecal/photos.py` | foto delle case: da un file qualsiasi a un'immagine piccola e senza metadati |
 | `casecal/r2.py` | lettura dal bucket privato (un file, o l'elenco dei file) con richieste firmate, in sola lettura |
 | `casecal/sync.py` | orchestrazione notturna e recupero dell'ultimo stato valido |
@@ -693,7 +716,7 @@ le variabili d'ambiente del passo 1, e quelle del passo 7 per il P&L).
 
 Questo repository è pubblico: nei test non devono mai entrare pagine scaricate dai
 portali, nomi, indirizzi o importi veri, né il foglio delle spese o le sue cifre, né
-le foto delle case.
+le foto delle case, né il documento delle regole.
 
 ### Aggiungere una casa
 

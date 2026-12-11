@@ -380,6 +380,8 @@ class Snapshot:
     photos: dict[str, Any] = field(default_factory=dict)
     # The control panel (see status.py): WiFi, heating and cooling, the lake. None: no panel.
     status: dict[str, Any] | None = None
+    # The house rules the family agreed on (see rules.py). None: no «Regole» tab.
+    rules: Any = None
 
     def family_payload(self) -> dict[str, Any]:
         return {
@@ -397,6 +399,8 @@ class Snapshot:
             "photos": {house: photo.to_dict() for house, photo in self.photos.items()},
             # With the calendar too: whoever may go to a house may know whether it is warm.
             "status": self.status,
+            # With the calendar: the rules are for whoever uses the houses.
+            "rules": self.rules.to_dict() if self.rules is not None else None,
         }
 
     def owner_payload(self) -> dict[str, Any]:

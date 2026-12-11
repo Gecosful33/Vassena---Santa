@@ -402,8 +402,8 @@ async function main() {
   // The demo has no nightly job to start: no «Aggiorna ora».
   assert.equal(await page.locator('[data-key="update"]').count(), 0);
   // A tab for each house and none for all of them together; the first house is on show.
-  // After the houses, the profit and loss: the demo knows what they cost.
-  assert.deepEqual(await page.locator(".seg input[name=house] + span").allInnerTexts(), ["Casa Mare", "Casa Lago", "P&L"]);
+  // After the houses, the profit and loss (the demo knows what they cost) and the house rules.
+  assert.deepEqual(await page.locator(".seg input[name=house] + span").allInnerTexts(), ["Casa Mare", "Casa Lago", "P&L", "Regole"]);
   assert.equal(await houseShown(page), "Casa Mare");
   assert.equal(await page.locator(".house").count(), 1);
   assert.equal(await page.locator(".months.single").count(), 1);
@@ -415,6 +415,7 @@ async function main() {
       ring: getComputedStyle(img).boxShadow };
   }));
   assert.equal(thumbs[2], null, "the P&L is not a house: no photo");
+  assert.equal(thumbs[3], null, "nor are the rules");
   assert.ok(thumbs[0].loaded && thumbs[1].loaded, "the photos on the tabs decode");
   assert.ok(thumbs[0].src.startsWith("data:image/webp;base64,") && thumbs[0].src !== thumbs[1].src, "each house has its own");
   assert.deepEqual([thumbs[0].size, thumbs[1].size], [[22, 22], [22, 22]]);
@@ -604,6 +605,17 @@ async function main() {
   await tablesKeepTheirShape(page, 2);
   await noSidewaysScroll(page);
   await shot(page, "06-second-house-desktop");
+
+  // The house rules: the first page of the owner's document, in its own view.
+  await press(page, page.locator(".seg label", { hasText: /^Regole$/ }));
+  await page.waitForSelector("section.rules");
+  assert.equal(await page.locator(".house, .months, .people, section.pnl").count(), 0, "the rules take the place of the house's own view");
+  assert.equal(await page.locator("section.rules h2").innerText(), "REGOLE DELLA CASA");
+  assert.deepEqual(await page.locator(".rule-list li .rule-n").allTextContents(), ["1.", "2.", "3."]);
+  assert.deepEqual(await page.locator(".rule-list li strong").allTextContents(), ["Priorità ai proprietari. ", "Rotazione. ", "Pianificazione. "]);
+  assert.equal(await page.locator(".rules .u").innerText(), "sicuramente non servono");
+  await noSidewaysScroll(page);
+  await shot(page, "06a-rules-desktop");
 
   // The profit and loss: what the houses earned, what they cost, what is left.
   await showPnl(page);

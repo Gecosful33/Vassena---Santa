@@ -20,8 +20,9 @@
     return {
       // `family` is the calendar, `owner` the figures: both open with the one password.
       // `house` is the house on show: the page deals with one at a time.
-      // `pnl` says that the profit and loss is on show instead of a house.
-      family: null, owner: null, props: [], today: 0, house: null, year: null, pnl: false, pnlYear: null,
+      // `extra` is the view on show instead of a house: the profit and loss (PNL) or the
+      // house rules (RULES); null while a house is on show.
+      family: null, owner: null, props: [], today: 0, house: null, year: null, extra: null, pnlYear: null,
       showPast: false, allGuests: {}, remembered: false,
       // The family's own entries: the current map, where changes are written (null =
       // read-only page), how far the log has been read, and the key that opens it.
@@ -1098,42 +1099,51 @@
     return out;
   }
 
-  var PNL = "p&l"; // the tab that is not a house (a house's id has no such characters)
+  // The tabs that are not a house (a house's id has no such characters).
+  var PNL = "p&l", RULES = "rules&";
 
   /** The cost sheets the profit and loss is drawn from; none where the owner keeps no such sheet. */
   function pnlSheets() { return state.owner ? L.costSheets(state.owner.costs) : []; }
 
+  /** The paragraphs of the house rules; none where the owner keeps no such document. */
+  function ruleBlocks() {
+    var rules = state.family && state.family.rules;
+    return rules && Array.isArray(rules.blocks) ? rules.blocks : [];
+  }
+
   /**
    * One tab per house: everything below shows the house chosen here. Where the costs of
-   * the houses are known there is one more, for the profit and loss of all of them.
+   * the houses are known there is one more, for the profit and loss of all of them; where
+   * the family's rules are known, one more for them.
    */
   function houseTabs() {
     var options = views();
     if (options.length < 2) return null;
-    var withPnl = options[options.length - 1].id === PNL;
-    return el("div", null, segmented("house", withPnl ? "Vista" : "Casa", options, currentView(), showView));
+    var withExtra = options.some(function (option) { return option.index === undefined; });
+    return el("div", null, segmented("house", withExtra ? "Vista" : "Casa", options, currentView(), showView));
   }
 
-  /** Show a house, or the profit and loss. */
+  /** Show a house, the profit and loss, or the rules. */
   function showView(id, key) {
-    state.pnl = id === PNL;
-    if (!state.pnl) {
+    state.extra = id === PNL || id === RULES ? id : null;
+    if (!state.extra) {
       state.house = id;
       rememberHouse(id);
     }
     render(key);
   }
 
-  /** The views the tabs lead to, in their order: the houses, then the profit and loss if there is one. */
+  /** The views the tabs lead to, in their order: the houses, then the profit and loss and the rules where there are. */
   function views() {
     var all = state.props.map(function (prop) {
       return { id: prop.id, label: prop.label, index: prop.index, photo: prop.photo };
     });
     if (pnlSheets().length) all.push({ id: PNL, label: "P&L" });
+    if (ruleBlocks().length) all.push({ id: RULES, label: "Regole" });
     return all;
   }
 
-  function currentView() { return state.pnl ? PNL : state.house; }
+  function currentView() { return state.extra || state.house; }
 
   /* A finger drawn across the page turns to the next view, as it would the pages of an app:
    * to the left for the one after, to the right for the one before. Not at the ends, not while
@@ -1938,6 +1948,50 @@
     return section;
   }
 
+  /* ---------- the house rules ---------- */
+
+  /** A paragraph's words, with what the document makes bold, italic or underlined. */
+  function ruleSpans(spans) {
+    return (Array.isArray(spans) ? spans : []).map(function (span) {
+      var text = span && typeof span.t === "string" ? span.t : "";
+      var node = document.createTextNode(text);
+      if (span && span.u) node = el("span", { class: "u" }, node);
+      if (span && span.i) node = el("em", null, node);
+      if (span && span.b) node = el("strong", null, node);
+      return node;
+    });
+  }
+
+  /** The rules the family agreed on, as the first page of the owner's document has them. */
+  function rulesSection() {
+    var blocks = ruleBlocks();
+    var section = el("section", { class: "card rules" });
+    var head = el("div", { class: "rules-head" });
+    var list = null;
+    var titled = false;
+    append(section, head);
+    blocks.forEach(function (block) {
+      if (block.kind === "title" && !titled) {
+        titled = true;
+        append(head, el("h2", null, ruleSpans(block.spans)));
+      } else if (block.kind === "subtitle" || block.kind === "title") {
+        append(head, el("p", { class: "subtitle" }, ruleSpans(block.spans)));
+      } else if (block.kind === "item") {
+        if (!list) { list = el("ol", { class: "rule-list" }); append(section, list); }
+        var item = el("li", null,
+          el("span", { class: "rule-n", "aria-hidden": "true", text: typeof block.n === "number" ? block.n + "." : "•" }),
+          el("p", null, ruleSpans(block.spans)));
+        if (typeof block.n === "number") item.setAttribute("value", String(block.n));
+        append(list, item);
+      } else {
+        list = null; // a paragraph between the rules ends the list it follows
+        append(section, el("p", { class: "rule-text" }, ruleSpans(block.spans)));
+      }
+    });
+    if (!titled) append(head, el("h2", { text: "Regole" }));
+    return section;
+  }
+
   function footer() {
     return el("footer", { class: "foot" },
       el("p", { text: "«Libera»: nessuna prenotazione e nessun blocco nel portale del gestore all'ultimo aggiornamento. Resta in vendita, quindi può essere prenotata da ospiti in qualsiasi momento: prima di organizzarti fai bloccare le date." }),
@@ -1950,10 +2004,12 @@
     var scroll = window.scrollY;
     hideTip();
     clear(root);
-    if (state.pnl && !pnlSheets().length) state.pnl = false;
+    if (state.extra === PNL && !pnlSheets().length) state.extra = null;
+    if (state.extra === RULES && !ruleBlocks().length) state.extra = null;
     root.appendChild(el("div", { class: "shell" }, header(), banners(), houseTabs(),
-      state.pnl ? pnlSection()
-        : [controlPanel(), availability(), calendar(), familySection(), ownerSection(), footer()]));
+      state.extra === PNL ? pnlSection()
+        : state.extra === RULES ? rulesSection()
+          : [controlPanel(), availability(), calendar(), familySection(), ownerSection(), footer()]));
     window.scrollTo(0, scroll);
     fitLabels();
     // Not while a sheet is open: the focus belongs inside it, and it will ask for it back.
