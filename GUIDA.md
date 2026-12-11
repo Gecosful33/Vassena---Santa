@@ -19,7 +19,11 @@
 1. Apri il link della pagina (quello che ti abbiamo mandato) con il browser del telefono: Safari su iPhone, Chrome su Android.
 2. Premi **Condividi** (il quadrato con la freccia verso l'alto) e scegli **«Aggiungi alla schermata Home»**.
    Su Android: menu con i tre puntini → «Aggiungi a schermata Home».
-3. Apri la nuova icona, scrivi la password e premi **«Apri il calendario»**.
+   Sul telefono compare questa icona:
+
+   <img src="docs/guida/00-icona.jpg" width="90" alt="Icona dell'app sul telefono">
+
+3. Apri l'icona, scrivi la password e premi **«Apri il calendario»**.
    Lascia la spunta su «Ricorda su questo dispositivo»: così la password non la chiede più.
 
 <img src="docs/guida/01-password.png" width="260" alt="Schermata della password">
