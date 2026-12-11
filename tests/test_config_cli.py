@@ -508,7 +508,9 @@ def test_sync_takes_the_account_alone_and_the_bucket_from_the_configuration(monk
         "Spese%20case.xlsx": workbook({"2026": year_rows("Vassena", "Santa")}), "santa.jpg": picture(),
     })
     family, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None, **{**BUCKET_ENV, "COSTS_R2_URL": f" {ACCOUNT.upper()}\n"})
-    assert bucket.listed == [(address, BUCKET_ENV["COSTS_R2_ACCESS_KEY_ID"], BUCKET_ENV["COSTS_R2_SECRET_ACCESS_KEY"])] * 2
+    # Listed for the workbook, the photos and the rules' document.
+    assert bucket.listed == [(address, BUCKET_ENV["COSTS_R2_ACCESS_KEY_ID"], BUCKET_ENV["COSTS_R2_SECRET_ACCESS_KEY"])] * 3
+    assert family["rules"] is None and "regole" not in printed
     assert bucket.asked[0][0] == f"{address}/Spese%20case.xlsx"
     assert {url.rsplit("/", 1)[0] for url, *_ in bucket.asked} == {address}
     assert "spese: lette" in printed and "foto: lette (santa)" in printed and "degraded=false" in outputs

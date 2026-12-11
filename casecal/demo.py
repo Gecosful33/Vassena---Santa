@@ -34,6 +34,7 @@ from .model import (
     YearTotal,
 )
 from .photos import Photo, encode
+from .rules import Block, Rules
 
 DEMO_PASSPHRASE = "demo-calendario-delle-case"
 
@@ -252,6 +253,26 @@ def _demo_photo(lake: bool) -> Photo:
     return Photo(encode(image, 72))
 
 
+def _demo_rules() -> Rules:
+    """Invented house rules, shaped as the owner's document gives them."""
+
+    def item(n: int, head: str, body: str) -> Block:
+        return Block("item", [{"t": head + " ", "b": True}, {"t": body}], n)
+
+    return Rules([
+        Block("title", [{"t": "REGOLE DELLA CASA", "b": True}]),
+        Block("subtitle", [{"t": "per l'uso e l'affitto delle case di prova", "i": True}]),
+        Block("text", [{"t": "Le famiglie "}, {"t": "Rossi", "b": True}, {"t": " e "}, {"t": "Bianchi", "b": True},
+                       {"t": " condividono in buona fede questi principi."}]),
+        item(1, "Priorità ai proprietari.", "Chi vuole usare una casa ha la precedenza sull'affitto, "
+             "senza cancellare prenotazioni già confermate."),
+        item(2, "Rotazione.", "Se due richieste cadono sulla stessa settimana, si fa a turno."),
+        Block("item", [{"t": "Pianificazione. ", "b": True}, {"t": "I periodi in cui le case "},
+                       {"t": "sicuramente non servono", "u": True}, {"t": " si dicono entro fine aprile."}], 3),
+        Block("text", [{"t": "Accordo di prova, con nomi inventati."}]),
+    ])
+
+
 def _demo_status(now: datetime) -> dict:
     """A control panel with a bit of everything: a house that is warm, one with the lake rising."""
     read_at = now.replace(minute=0, second=0) - timedelta(hours=1)
@@ -335,4 +356,5 @@ def demo_snapshot(now: datetime, *, timezone_name: str = "Europe/Rome", variant:
         costs=_demo_costs(years),
         photos={"mare": _demo_photo(lake=False), "lago": _demo_photo(lake=True)},
         status=_demo_status(now),
+        rules=_demo_rules(),
     )

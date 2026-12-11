@@ -142,6 +142,11 @@ button, input { font: inherit; color: inherit; }
 }
 .seg input:checked + span { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 0 0 1px var(--border); }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Houses, P&L and rules side by side on a phone held upright: tighter tabs, so all of them show. */
+@media (max-width: 480px) {
+  .seg span { gap: 4px; padding: 0 9px; font-size: 13px; }
+  .seg .thumb { width: 20px; height: 20px; margin-right: 1px; }
+}
 
 .swatch { display: inline-block; flex: none; width: 14px; height: 8px; border-radius: 3px; background: var(--hue); }
 /* A house's photo on its tab: small, and ringed in the house's colour. */
@@ -481,6 +486,21 @@ button, input { font: inherit; color: inherit; }
   .kpi { font-size: 13px; }
   .kpi .num { padding-right: 8px; }
 }
+
+/* ---------- house rules ---------- */
+/* A text to be read, not scanned: one comfortable column, whatever the screen. */
+.rules { max-width: 760px; }
+.rules-head { text-align: center; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+.rules-head h2 { font-size: 18px; font-weight: 650; letter-spacing: 0.02em; }
+.rules-head h2 strong { font-weight: inherit; }
+.rules-head .subtitle { margin-top: 4px; color: var(--text-secondary); font-size: 14px; }
+.rules p { font-size: 15px; line-height: 1.55; color: var(--text-primary); }
+.rules .rule-text { margin: 0 0 14px; }
+.rules .rule-text:last-child { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--border); color: var(--text-secondary); }
+.rule-list { list-style: none; margin: 0 0 14px; padding: 0; }
+.rule-list li { display: flex; gap: 10px; margin-bottom: 12px; }
+.rule-list .rule-n { flex: none; min-width: 1.6em; font-weight: 650; color: var(--accent); line-height: 1.55; font-size: 15px; }
+.rules .u { text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---------- profit and loss ---------- */
 .pnl .tiles { margin-top: 8px; }

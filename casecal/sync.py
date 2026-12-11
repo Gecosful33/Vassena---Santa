@@ -40,6 +40,9 @@ from .model import (
     properties_from_payloads,
 )
 from .photos import FILE_ENDINGS, MAX_SOURCE_BYTES, Photo, PhotoError, photos_from_payload, prepare
+from .rules import FILE_ENDING as RULES_ENDING
+from .rules import MAX_SOURCE_BYTES as RULES_MAX_BYTES
+from .rules import Rules, RulesError, parse_document, rules_from_payload
 from . import lakealert
 from .model import PAYLOAD_VERSION
 from .site import SiteError, fetch_published_envelope, render_page, write_site
@@ -58,6 +61,7 @@ class PreviousPage:
     costs: list[CostSheet] = field(default_factory=list)
     photos: dict[str, Photo] = field(default_factory=dict)
     status: dict[str, Any] | None = None  # the control panel, as last published
+    rules: Rules | None = None  # the house rules, as last published
 
 
 PreviousLoader = Callable[[], PreviousPage]
@@ -193,6 +197,7 @@ def previous_from_site(
         costs=sheets_from_payload((owner or {}).get("costs")),
         photos=photos_from_payload(family.get("photos")),
         status=family.get("status") if isinstance(family.get("status"), dict) else None,
+        rules=rules_from_payload(family.get("rules")),
     )
 
 
@@ -446,6 +451,63 @@ def photos_state(
                     photos[house] = published[house]
             warnings.append(f"foto non lette ({reason}): {', '.join(houses)}; restano quelle già pubblicate")
     return PhotosState(photos, warnings, fresh, absent, stray)
+
+
+@dataclass
+class RulesState:
+    """The house rules for the page, and what went wrong reading them."""
+
+    rules: Rules | None
+    warnings: list[str]
+    fresh: bool = False  # the owner's document was read in this run
+
+
+def rules_state(
+    config: Config,
+    *,
+    url: str | None,
+    key_id: str | None,
+    secret: str | None,
+    load_previous: PreviousLoader,
+    fetch: Callable[..., bytes] | None = None,
+    listing: Callable[[str, str, str], Sequence[r2.Entry]] | None = None,
+) -> RulesState:
+    """The house rules, from the Word document kept beside the workbook of costs.
+
+    The document is the one ``.docx`` file in that folder of the bucket. None
+    there: no «Regole» tab, and nothing to report. One that cannot be fetched or
+    read leaves the rules already published in place and flags the run.
+    """
+    given = [bool(url), bool(key_id), bool(secret)]
+    if not any(given):
+        return RulesState(None, [])
+    if not all(given):
+        return RulesState(load_previous().rules, [])  # said once already, where the costs are read
+
+    def kept(reason: str) -> RulesState:
+        return RulesState(load_previous().rules, [f"regole non lette ({reason}): restano quelle già pubblicate"])
+
+    try:
+        where = r2.canonical(url, config.bucket)
+        found = [
+            entry
+            for entry in (listing or r2.entries)(where, key_id, secret)
+            # Word leaves a "~$..." file beside a document that is open: never the document itself.
+            if entry.name.lower().endswith(RULES_ENDING) and not entry.name.startswith("~$")
+        ]
+        if not found:
+            return RulesState(None, [])
+        if len(found) > 1:
+            return kept("nel bucket ci sono più documenti Word (.docx): ne serve uno solo")
+        if found[0].size == 0:
+            return kept("il file è vuoto (0 byte): il caricamento nel bucket non è riuscito, va caricato di nuovo")
+        data = (fetch or r2.fetch)(r2.sibling(where, found[0].name), key_id, secret, max_bytes=RULES_MAX_BYTES)
+        rules = parse_document(data)
+    except (r2.StorageError, RulesError) as exc:
+        return kept(str(exc))  # written to be public: no address, no key, nothing of the content
+    except Exception as exc:  # noqa: BLE001 - the calendar comes first
+        return kept(describe_error(exc))
+    return RulesState(rules, [], fresh=True)
 
 
 def alert_owner(
