@@ -473,8 +473,9 @@ def test_sync_publishes_the_photos_kept_beside_the_workbook(monkeypatch, capsys,
     family, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None, **BUCKET_ENV)
     folder = BUCKET_ENV["COSTS_R2_URL"].rsplit("/", 1)[0]
     houses = {prop.id: prop for prop in load_config(ROOT / "properties.toml").properties}
-    # The folder of the workbook is listed, and of what is there only the house's photo is fetched.
-    assert bucket.listed == [(BUCKET_ENV["COSTS_R2_URL"], BUCKET_ENV["COSTS_R2_ACCESS_KEY_ID"], BUCKET_ENV["COSTS_R2_SECRET_ACCESS_KEY"])]
+    # The folder of the workbook is listed (for the photos, then for the rules' document), and of
+    # what is there only the house's photo is fetched.
+    assert bucket.listed == [(BUCKET_ENV["COSTS_R2_URL"], BUCKET_ENV["COSTS_R2_ACCESS_KEY_ID"], BUCKET_ENV["COSTS_R2_SECRET_ACCESS_KEY"])] * 2
     assert [(url, limits) for url, _, _, limits in bucket.asked[1:]] == [(f"{folder}/santa.jpg", {"max_bytes": MAX_SOURCE_BYTES})]
     # The house with a file has its picture, made small; the other one has none.
     assert family["photos"] == {"santa": prepare(source, houses["santa"].photo_focus).to_dict()}
@@ -491,8 +492,8 @@ def test_sync_finds_the_workbook_in_a_bucket_given_by_its_address_alone(monkeypa
         "Analisi%20Entrate-Spese.xlsx": workbook({"2026": year_rows("Vassena", "Santa")}), "IMG_0001.jpeg": picture(),
     })
     _, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None, **{**BUCKET_ENV, "COSTS_R2_URL": address})
-    # Listed once for the workbook and once for the photos.
-    assert bucket.listed == [(address, BUCKET_ENV["COSTS_R2_ACCESS_KEY_ID"], BUCKET_ENV["COSTS_R2_SECRET_ACCESS_KEY"])] * 2
+    # Listed once for the workbook, once for the photos and once for the rules' document.
+    assert bucket.listed == [(address, BUCKET_ENV["COSTS_R2_ACCESS_KEY_ID"], BUCKET_ENV["COSTS_R2_SECRET_ACCESS_KEY"])] * 3
     assert [url for url, *_ in bucket.asked] == [f"{address}/Analisi%20Entrate-Spese.xlsx"]
     assert "spese: lette" in printed and "degraded=false" in outputs
     assert [sheet["year"] for sheet in published_figures(tmp_path)["costs"]] == [2026]
