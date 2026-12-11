@@ -217,10 +217,13 @@ def vaillant_token(environ: Mapping[str, str], session: requests.Session) -> str
     if not _COUNTRY_RE.match(country):
         raise DeviceError("VAILLANT_COUNTRY deve essere il nome inglese di un paese, es. italy")
     base = VAILLANT_LOGIN.format(realm=f"vaillant-{country}-b2c")
+    # The gateway in front of the login turns away the agent `requests` sends by default
+    # (HTTP 403, first seen at the proof of work): every step goes as the app's own.
+    agent = {"User-Agent": _VAILLANT_HEADERS["User-Agent"]}
     alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     verifier = "".join(secrets.choice(alphabet) for _ in range(128))
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-    page = _ask(session, "GET", f"{base}/protocol/openid-connect/auth", _VAILLANT, allow_redirects=False, params={
+    page = _ask(session, "GET", f"{base}/protocol/openid-connect/auth", _VAILLANT, allow_redirects=False, headers=agent, params={
         "response_type": "code", "client_id": _VAILLANT_CLIENT, "code": "code_challenge",
         "redirect_uri": _VAILLANT_RETURN, "code_challenge_method": "S256", "code_challenge": challenge,
     })
@@ -229,8 +232,8 @@ def vaillant_token(environ: Mapping[str, str], session: requests.Session) -> str
         form = re.search(re.escape(f"{base}/login-actions/authenticate") + r'\?[^"]*', page.text or "")
         if page.status_code != 200 or not form:
             raise DeviceError(f"{_VAILLANT}: pagina di accesso non trovata (HTTP {page.status_code})")
-        proof = solve_proof(_json(_ask(session, "GET", VAILLANT_PROOF, _VAILLANT), _VAILLANT, "prova di lavoro"))
-        sent = _ask(session, "POST", html.unescape(form.group()), _VAILLANT, allow_redirects=False, data={
+        proof = solve_proof(_json(_ask(session, "GET", VAILLANT_PROOF, _VAILLANT, headers=agent), _VAILLANT, "prova di lavoro"))
+        sent = _ask(session, "POST", html.unescape(form.group()), _VAILLANT, allow_redirects=False, headers=agent, data={
             "username": environ["VAILLANT_USER"].strip(), "password": environ["VAILLANT_PASS"],
             "credentialId": "", "altcha": proof,
         })
@@ -238,7 +241,7 @@ def vaillant_token(environ: Mapping[str, str], session: requests.Session) -> str
         if code is None:
             raise DeviceError(f"{_VAILLANT}: accesso rifiutato (credenziali errate, o pagina di accesso cambiata)")
     granted = _json(
-        _ask(session, "POST", f"{base}/protocol/openid-connect/token", _VAILLANT, data={
+        _ask(session, "POST", f"{base}/protocol/openid-connect/token", _VAILLANT, headers=agent, data={
             "grant_type": "authorization_code", "client_id": _VAILLANT_CLIENT, "code": code,
             "code_verifier": verifier, "redirect_uri": _VAILLANT_RETURN,
         }),
