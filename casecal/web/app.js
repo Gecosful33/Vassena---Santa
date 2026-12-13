@@ -1202,8 +1202,10 @@
       value = "Non raggiungibile"; tone = "bad"; note = "L'unità non è collegata al suo servizio.";
     } else if (row.state === "off") {
       value = "Spento"; tone = "idle"; note = row.room !== null ? "In casa " + degrees(row.room) : null;
-    } else if (row.state === "on") {
-      value = "Acceso" + (row.mode ? " · " + MODES[row.mode] : ""); tone = "good";
+    } else if (row.state === "on" || row.state === "frost") {
+      var frost = row.state === "frost";
+      value = frost ? "Spento · antigelo" : "Acceso" + (row.mode ? " · " + MODES[row.mode] : "");
+      tone = frost ? "idle" : "good";
       var parts = [];
       if (row.units > 1) parts.push(row.running + " di " + row.units + " zone");
       if (row.room !== null) parts.push("in casa " + degrees(row.room));

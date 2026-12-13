@@ -862,3 +862,17 @@ test("the control panel shows only what has the shape the job gives it", () => {
   assert.deepEqual([unread.lake.level, unread.lake.stage, unread.stale], [null, null, true]);
   assert.equal(L.lakeChange([["2026-11-25T09:30:00Z", 1], ["2026-11-25T10:00:00Z", 2]], 6), null); // too close to tell
 });
+
+test("myVAILLANT shows frost protection only below an 11 °C setpoint", () => {
+  function displayed(target, state = "on", app = "myVAILLANT") {
+    const climate = [{ label: "Riscaldamento", app, state, target, room: 16.5 }];
+    return L.panelOf({ houses: { santa: { climate } } }, "santa", Date.now()).climate[0].state;
+  }
+  assert.equal(displayed(10), "frost");
+  assert.equal(displayed(10.9), "frost");
+  assert.equal(displayed(11), "on");
+  assert.equal(displayed(null), "on");
+  assert.equal(displayed(10, "offline"), "offline");
+  assert.equal(displayed(10, "off"), "off");
+  assert.equal(displayed(10, "on", "Other"), "on");
+});

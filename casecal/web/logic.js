@@ -800,11 +800,14 @@ var CaseCalLogic = (function () {
     }
     (Array.isArray(held.climate) ? held.climate : []).slice(0, 6).forEach(function (row) {
       if (!row || typeof row !== "object" || !text(row.label)) return;
+      var target = number(row.target);
+      var state = among(row.state, ["on", "off", "offline"]) || "unknown";
+      if (state === "on" && row.app === "myVAILLANT" && target !== null && target < 11) state = "frost";
       panel.climate.push({
         label: text(row.label), app: text(row.app),
-        state: among(row.state, ["on", "off", "offline"]) || "unknown",
+        state: state,
         mode: among(row.mode, ["heat", "cool", "auto", "dry", "fan"]),
-        units: number(row.units), running: number(row.running), room: number(row.room), target: number(row.target)
+        units: number(row.units), running: number(row.running), room: number(row.room), target: target
       });
     });
     var lake = held.lake;
