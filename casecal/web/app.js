@@ -1692,7 +1692,7 @@
         return el("td", { class: "num", text: value });
       }));
     }
-    var table = el("table", { class: "rows kpi" + (headings.length > 8 ? " dense" : "") },
+    var table = el("table", { class: "rows kpi" },
       el("thead", null, el("tr", null, headings.map(function (label, i) {
         return el("th", { scope: "col", class: i ? "num" : null }, label);
       }))),

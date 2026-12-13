@@ -441,9 +441,9 @@ def stand_in_bucket(monkeypatch, files):
 def test_sync_publishes_the_costs_it_reads_from_the_bucket(monkeypatch, capsys, tmp_path):
     rows = year_rows("Vassena", "Santa Margherita")
     bucket = stand_in_bucket(monkeypatch, {"spese.xlsx": workbook({"2026": rows, "2027": rows})})
-    family, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None, **BUCKET_ENV)
+    family, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None, GITHUB_ACTIONS="true", **BUCKET_ENV)
     assert bucket.asked == [(*BUCKET_ENV.values(), {})]  # the workbook, and nothing else: no file is a house's photo
-    assert "spese: lette (2026, 2027)" in printed and "degraded=false" in outputs
+    assert "::notice::spese: lette (2026, 2027)" in printed and "degraded=false" in outputs
     # No photo is kept beside the workbook: the houses have none. That is no fault, and the log
     # says so in a line of its own, where a photo uploaded under another name would be looked for.
     assert family["photos"] == {}

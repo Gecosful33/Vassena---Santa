@@ -191,7 +191,11 @@ def cmd_sync(args: argparse.Namespace) -> int:
     if costs.fresh:
         # Confirm which sheets were imported without putting amounts or labels in the public log.
         years = ", ".join(str(sheet.year) for sheet in costs.sheets)
-        _say(f"spese: lette ({years})")
+        message = f"spese: lette ({years})"
+        if _in_actions():
+            print(f"::notice::{message}", flush=True)
+        else:
+            _say(message)
     # A photo of each house, kept beside that workbook: optional too.
     photos = photos_state(
         config,

@@ -488,16 +488,16 @@ button, input { font: inherit; color: inherit; }
   .kpi-tables .scroll { margin-inline: -10px; }
   .kpi-tables .kpi { font-size: clamp(11px, 3.35vw, 14px); }
   /* Some managers also report fees, owner income and other charges separately. */
-  .kpi-tables .kpi.dense { font-family: Arial, sans-serif; font-size: clamp(10px, 3vw, 14px); }
-  .kpi-tables .kpi.dense:has(th:nth-child(11)) { font-size: clamp(9.5px, 2.8vw, 14px); letter-spacing: -0.02em; }
+  .kpi-tables .kpi:has(th:nth-child(9)) { font-family: Arial, sans-serif; font-size: clamp(10px, 3vw, 14px); }
+  .kpi-tables .kpi:has(th:nth-child(11)) { font-size: clamp(9.5px, 2.8vw, 14px); letter-spacing: -0.02em; }
   .kpi-tables th { font-size: min(0.9em, 12px); }
   .kpi-tables .kpi :is(td, th):not(:last-child) { padding-right: 1.3vw; }
-  .kpi-tables .kpi.dense :is(td, th):not(:last-child) { padding-right: clamp(3px, 2.5vw - 6px, 10px); }
+  .kpi-tables .kpi:has(th:nth-child(9)) :is(td, th):not(:last-child) { padding-right: clamp(3px, 2.5vw - 6px, 10px); }
 }
 @media screen and (max-width: 359px) {
   .kpi-tables .scroll { margin-inline: -12px; }
-  .kpi-tables .kpi.dense { letter-spacing: -0.02em; }
-  .kpi-tables .kpi.dense :is(td, th):not(:last-child) { padding-right: 2.5px; }
+  .kpi-tables .kpi:has(th:nth-child(9)) { letter-spacing: -0.02em; }
+  .kpi-tables .kpi:has(th:nth-child(9)) :is(td, th):not(:last-child) { padding-right: 2.5px; }
 }
 
 /* ---------- house rules ---------- */
