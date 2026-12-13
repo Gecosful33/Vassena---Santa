@@ -1652,26 +1652,20 @@
       el("div", { class: "plot" }, yaxis, area, el("div", { class: "xaxis", "aria-hidden": "true" }, months)));
   }
 
-  function headerRow(columns) {
-    return el("tr", null, columns.map(function (column) {
-      return el("th", { scope: "col", class: column.numeric ? "num" : null, text: column.name });
-    }));
+  /** Keep the full label available to assistive technology even on small screens. */
+  function kpiLabel(full, short) {
+    if (!short || short === full) return full;
+    return [
+      el("span", { class: "kpi-full", text: full }),
+      el("abbr", { class: "kpi-short", title: full, "aria-label": full, text: short })
+    ];
   }
-  function bodyRow(columns, values, className) {
-    return el("tr", { class: className || null }, values.map(function (value, i) {
-      return el("td", { class: columns[i].numeric ? "num" : (columns[i].date ? "date" : null), text: value });
-    }));
-  }
-  /**
-   * A table with many columns: as narrow as its figures allow (headings wrap), and where
-   * a phone is narrower still it scrolls sideways inside its own box, first column in view.
-   */
-  function wideTable(columns, body, footer) {
-    var table = el("table", { class: "rows kpi" },
-      el("thead", null, headerRow(columns)),
-      body.length ? el("tbody", null, body) : null,
-      footer ? el("tfoot", null, footer) : null);
-    return el("div", { class: "scroll" }, table);
+
+  function kpiHeading(name) {
+    if (/^imposta$/i.test(name)) return "Imp.";
+    if (/^proprietario$/i.test(name)) return "Prop.";
+    if (/^addebiti al proprietario$/i.test(name)) return "Add.";
+    return name;
   }
 
   /** Monthly statistics of one house, with the columns its manager's portal publishes. */
@@ -1680,34 +1674,36 @@
     var adrAt = L.roleIndex(entry.owner.kpi_roles, "adr"), netAt = L.roleIndex(entry.owner.kpi_roles, "net");
     var withGross = adrAt !== null;            // gross can be rebuilt as nights x ADR...
     var withRatio = withGross && netAt !== null; // ...and compared with the owner's net
-    var columns = [{ name: "Mese" }, { name: "Notti", numeric: true }, { name: "Occ.", numeric: true }];
+    var headings = ["Mese", "Notti", "Occ."];
     names.forEach(function (name, i) {
-      columns.push({ name: name, numeric: true });
-      if (i === adrAt) columns.push({ name: "Lordo", numeric: true });
+      headings.push(kpiLabel(name, i === netAt ? "Netto" : i === adrAt ? "ADR" : kpiHeading(name)));
+      if (i === adrAt) headings.push("Lordo");
     });
-    // The hard space keeps the heading to two lines over a column of narrow percentages.
-    if (withRatio) columns.push({ name: "Netto\u00a0su lordo", numeric: true });
+    if (withRatio) headings.push(kpiLabel("Netto\u00a0su lordo", "Netto %"));
 
-    // Whole euros, and the unit said once under the table: twelve months of several
-    // amounts each have to be read on a phone with as little sideways scrolling as can be.
-    function line(label, nightCount, occupancy, vals, gross, net) {
-      var out = [label, F.int.format(nightCount), pct(occupancy)];
-      vals.forEach(function (value, i) {
-        out.push(whole(value));
-        if (i === adrAt) out.push(whole(gross));
+    function line(label, row, className) {
+      var values = [F.int.format(row.nights), pct(row.occupancy)];
+      row.vals.forEach(function (value, i) {
+        values.push(whole(value));
+        if (i === adrAt) values.push(whole(row.gross_cents));
       });
-      if (withRatio) out.push(pct(gross && net !== null ? net / gross : null));
-      return out;
+      if (withRatio) values.push(pct(row.gross_cents && row.net_cents !== null ? row.net_cents / row.gross_cents : null));
+      return el("tr", { class: className }, el("td", null, label), values.map(function (value) {
+        return el("td", { class: "num", text: value });
+      }));
     }
-    var total = entry.house;
+    var table = el("table", { class: "rows kpi" + (headings.length > 8 ? " dense" : "") },
+      el("thead", null, el("tr", null, headings.map(function (label, i) {
+        return el("th", { scope: "col", class: i ? "num" : null }, label);
+      }))),
+      el("tbody", null, entry.rows.map(function (row) {
+        var month = capital(F.monthName.format(dateOf(L.dayOf(year, row.m, 1))));
+        return line(kpiLabel(month, month.slice(0, 3)), row, row.nights ? null : "zero");
+      })),
+      el("tfoot", null, line(kpiLabel("Totale " + year, "TOT"), entry.house)));
     return [
       el("h4", { text: "Statistiche mensili" }),
-      wideTable(columns,
-        entry.rows.map(function (row) {
-          return bodyRow(columns, line(capital(F.monthName.format(dateOf(L.dayOf(year, row.m, 1)))), row.nights,
-            row.occupancy, row.vals, row.gross_cents, row.net_cents), row.nights ? null : "zero");
-        }),
-        bodyRow(columns, line("Totale " + year, total.nights, total.occupancy, total.vals, total.gross_cents, total.net_cents))),
+      el("div", { class: "scroll" }, table),
       el("p", { class: "hint", text: "Importi arrotondati all’euro." })
     ];
   }

@@ -539,10 +539,10 @@ async function main() {
   assert.equal(await page.locator(".tile").count(), 6);
   assert.equal(await page.locator(".kpi-tables h4", { hasText: "Statistiche mensili" }).count(), 1);
   const monthly = page.locator(".kpi-tables table").first();
-  const headers = await monthly.locator("thead th").allTextContents();
+  const headers = await monthly.locator("thead th").allInnerTexts();
   assert.deepEqual(headers.map((name) => name.replace(/\u00a0/g, " ")),
     ["Mese", "Notti", "Occ.", "ADR", "Lordo", "Imposta", "Netto proprietario", "Netto su lordo"]);
-  const monthNames = await monthly.locator("tbody td:first-child").allTextContents();
+  const monthNames = await monthly.locator("tbody td:first-child").allInnerTexts();
   assert.deepEqual([monthNames.length, monthNames[0], monthNames[11]], [12, "Gennaio", "Dicembre"]);
   assert.match(await monthly.locator("tfoot").innerText(), /^Totale \d{4}\s/);
   // Its amounts are whole euros with the unit said once below: fewer characters, less to scroll on a phone.
@@ -757,33 +757,35 @@ async function main() {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(150);
   await barsFollowTheHouseHours(page);
-  // Phones come in many widths and with fonts of their own, some wider than this
-  // machine's. On none of them may the page scroll sideways: a table too wide for its
-  // card scrolls inside its own box. From 390px up the guests table does not
-  // need even that. (At 360 and 375px a table of stays, since removed, once pushed the page sideways,
-  // unnoticed because only 390px was looked at.)
+  // Monthly figures must fit even inside their own box, including the manager with
+  // extra columns. From 390px up the guests table must fit too.
   const boxed = ".scroll > table.rows:not(.kpi)";
   for (const house of ["Casa Lago", "Casa Mare"]) {
     await showHouse(page, house);
     assert.equal(await page.locator(boxed).count(), 1, "the guests table sits in a box that scrolls on its own");
-    for (const width of [320, 344, 360, 375, 412, 430, 390]) {
+    const stats = page.locator(".kpi-tables table");
+    const headings = await stats.locator("thead th").allInnerTexts();
+    assert.deepEqual(headings, ["Mese", "Notti", "Occ.", "ADR", "Lordo",
+      ...(house === "Casa Lago" ? ["PM", "Prop."] : []), "Imp.", "Netto", "Netto %"]);
+    assert.deepEqual(await stats.locator("tbody td:first-child").allInnerTexts(),
+      ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"]);
+    assert.equal(await stats.locator("tfoot td:first-child").innerText(), "TOT");
+    assert.match(await stats.locator("tfoot td:last-child").innerText(), /^\d+%$/);
+    for (const width of [320, 344, 360, 375, 393, 402, 412, 430, 390]) {
       await page.setViewportSize({ width, height: 844 });
       await page.waitForTimeout(150);
       await noSidewaysScroll(page, `at ${width}px (${house})`);
       const cramped = await page.evaluate((selector) => [...document.querySelectorAll(selector)]
         .filter((table) => table.parentElement.scrollWidth > table.parentElement.clientWidth).length, boxed);
       if (width >= 390) assert.equal(cramped, 0, `at ${width}px the guests table of ${house} needs sideways scrolling`);
+      const report = await stats.evaluate(table => ({
+        overflow: table.parentElement.scrollWidth - table.parentElement.clientWidth,
+        clipped: [...table.querySelectorAll("th, td")].some(cell => cell.scrollWidth > cell.clientWidth),
+        visibleColumns: [...table.rows].every(row => [...row.cells].every(cell => cell.offsetWidth > 0))
+      }));
+      assert.deepEqual(report, { overflow: 0, clipped: false, visibleColumns: true },
+        `monthly statistics must fit at ${width}px (${house})`);
     }
-    // The monthly statistics have too many columns for a phone, but only just: whole
-    // euros and headings that wrap keep the sideways scrolling short. (With two decimals
-    // and a width fixed per column the first house's table was two screens wide.)
-    const monthlyBox = await page.evaluate(() => {
-      const box = document.querySelector(".kpi-tables .scroll");
-      return { columns: box.querySelectorAll("thead th").length, beyond: box.scrollWidth - box.clientWidth, width: box.clientWidth };
-    });
-    const allowed = monthlyBox.columns <= 8 ? 0.5 : 1; // of a screen
-    assert.ok(monthlyBox.beyond <= allowed * monthlyBox.width,
-      `the monthly statistics of ${house} scroll sideways by ${monthlyBox.beyond}px on a phone`);
   }
   // The P&L on the same phones: three columns of figures side by side. From 360px up
   // the statement fits its card; below, it scrolls in its own box like the other tables.

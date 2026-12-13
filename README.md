@@ -451,15 +451,12 @@ letta, o è stata letta con avvisi, non vengono giudicati: la segnalazione resta
 Le modifiche degli altri arrivano quando si riapre la pagina o si torna sulla scheda
 (e comunque entro un minuto e mezzo); il job notturno le consolida nella pagina.
 
-Gli importi sono quelli dei portali, con le colonne che ciascun gestore ha
-configurato (possono differire da casa a casa). Le uniche grandezze calcolate sono
-marcate con un asterisco: lordo = notti × ADR, e il rapporto netto su lordo.
+Le statistiche mensili mostrano le colonne dei portali, che possono variare da casa a
+casa. La pagina calcola il lordo (notti × ADR) e il rapporto tra netto e lordo.
+Su telefono i mesi e le intestazioni sono abbreviati. «Netto» indica il netto
+proprietario, «Netto %» la sua incidenza sul lordo e «TOT» il totale dell'anno scelto.
 
-Nella tabella delle statistiche mensili gli importi sono in euro interi, senza simbolo
-(lo dice la riga sotto la tabella): le colonne sono molte e su un telefono ogni
-carattere in meno è scorrimento laterale in meno. Ogni cifra è arrotondata per conto
-proprio, quindi il totale dell'anno può differire di poco dalla somma dei mesi; i
-riquadri sopra il grafico restano al centesimo.
+La tabella arrotonda gli importi all'euro. I riquadri sopra il grafico mantengono i centesimi.
 
 I conti sono per mese e per anno. Le singole prenotazioni non sono elencate né
 sommate, e i loro importi non vengono pubblicati: il job legge l'elenco del portale
