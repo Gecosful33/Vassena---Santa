@@ -948,8 +948,7 @@
         el("strong", { text: "Modifiche recenti non lette." }), " " + STORE_MESSAGES[state.sync.code] + " ",
         el("button", { class: "btn quiet", type: "button", "data-key": "sync-retry", text: "Riprova", onclick: refreshEntries })));
     }
-    return el("p", { class: "hint", text: state.sync.phase === "ready"
-      ? "Aggiornato con le modifiche di tutti." : "Lettura delle modifiche…" });
+    return state.sync.phase === "ready" ? null : el("p", { class: "hint", text: "Lettura delle modifiche…" });
   }
 
   /** Who uses each house: the list everyone can add to and change. */
@@ -996,7 +995,7 @@
     var any = groups.some(function (group) { return group.entries.length; });
     if (!state.store && !any) return null; // a read-only page with nothing to show
     var first = readable()[0] || props[0];
-    return el("section", { class: "card people" },
+    return el("section", { class: "card people", "data-sync": state.sync.phase },
       el("div", { class: "section-head" }, el("h2", { text: "Chi usa la casa" }),
         el("div", { class: "actions" },
           props.map(blockActions),
@@ -1006,7 +1005,7 @@
               entrySheet(null, L.draftPeriod(first, L.firstOpenDay(first, state.today, state.entries), state.entries));
             }
           }) : null)),
-      el("p", { class: "hint", text: "Segna quando usi una casa, così lo sanno tutti. È un promemoria: per impedire le prenotazioni degli ospiti le date vanno fatte bloccare al gestore, e ogni periodo indica se lo sono già." }),
+      el("p", { class: "hint", text: "Per riservare la casa, chiedi al gestore di bloccare le date." }),
       syncLine(),
       el("div", { class: "stays" }, groups.map(function (group) {
         return el("div", { class: "p" + group.prop.index },
@@ -1379,13 +1378,11 @@
     var art = el("div", { class: "keyart p" + props[0].index, "aria-hidden": "true" },
       el("i", { class: "keytile" }), el("i", { class: "keytile" }), el("i", { class: "keytile" }), sample, arrives, leaves);
 
-    var words = sameHours
-      ? [el("strong", { text: "Check-in dalle " + first.checkIn + ", check-out entro le " + first.checkOut + "." }),
-         " Ogni barra inizia e finisce a quell'ora: nei cambi in giornata restano scoperte le ore in mezzo."]
-      : [el("strong", { text: "Ogni barra inizia all'ora di check-in e finisce all'ora di check-out." }), " " +
-         props.map(function (prop) {
-           return prop.label + ": dalle " + prop.hours.checkIn + ", entro le " + prop.hours.checkOut;
-         }).join("; ") + "."];
+    function hours(times) {
+      return "Check-in dalle " + times.checkIn + ", check-out entro le " + times.checkOut;
+    }
+    var words = sameHours ? el("strong", { text: hours(first) })
+      : props.map(function (prop) { return prop.label + " · " + hours(prop.hours); }).join(". ");
 
     return el("div", { class: "key" },
       el("div", { class: "legend" },
@@ -1393,7 +1390,7 @@
           return el("span", { class: "p" + prop.index }, el("b", { class: "tag", text: prop.badge }), prop.label);
         }),
         el("span", null, el("i", { class: "chip solid" }), "Ospiti"),
-        el("span", null, el("i", { class: "chip pale" }), "Bloccata (chiusa alla vendita, senza ospiti)"),
+        el("span", null, el("i", { class: "chip pale" }), "Bloccata"),
         el("span", null, el("i", { class: "chip mid" }), "Uso famiglia"),
         el("span", null, el("i", { class: "chip dashed" }), "Uso famiglia non ancora bloccato"),
         el("span", null, el("i", { class: "chip none" }), "Libera")),
@@ -1558,7 +1555,7 @@
     }
     append(section, calendarKey(props));
     append(section, el("p", { class: "hint tap", text: state.store
-      ? "Tocca un giorno per i dettagli o per segnare chi usa la casa."
+      ? "Tocca un giorno per i dettagli o per aggiungere un periodo."
       : "Tocca un giorno per i dettagli." }));
     var today = L.parts(state.today);
     var to = Math.max.apply(null, props.map(function (prop) { return prop.to; }));
@@ -1686,10 +1683,10 @@
     var columns = [{ name: "Mese" }, { name: "Notti", numeric: true }, { name: "Occ.", numeric: true }];
     names.forEach(function (name, i) {
       columns.push({ name: name, numeric: true });
-      if (i === adrAt) columns.push({ name: "Lordo*", numeric: true });
+      if (i === adrAt) columns.push({ name: "Lordo", numeric: true });
     });
     // The hard space keeps the heading to two lines over a column of narrow percentages.
-    if (withRatio) columns.push({ name: "Netto\u00a0su lordo*", numeric: true });
+    if (withRatio) columns.push({ name: "Netto\u00a0su lordo", numeric: true });
 
     // Whole euros, and the unit said once under the table: twelve months of several
     // amounts each have to be read on a phone with as little sideways scrolling as can be.
@@ -1711,8 +1708,7 @@
             row.occupancy, row.vals, row.gross_cents, row.net_cents), row.nights ? null : "zero");
         }),
         bodyRow(columns, line("Totale " + year, total.nights, total.occupancy, total.vals, total.gross_cents, total.net_cents))),
-      el("p", { class: "hint", text: "Importi in euro, arrotondati all'unità: il totale può differire di poco dalla somma dei mesi." +
-        (withGross ? " * Calcolato: lordo = notti × ADR." : "") })
+      el("p", { class: "hint", text: "Importi arrotondati all’euro." })
     ];
   }
 
@@ -1744,14 +1740,14 @@
     var total = L.combine(series.map(function (entry) { return entry.house; }), year);
     var scope = series.length > 1 ? "Totale di " + series.length + " case" : series[0].prop.label;
     append(section, [
-      el("p", { class: "hint", text: scope + " · anno " + year + " · valori riportati dai portali dei gestori" }),
+      el("p", { class: "hint", text: scope + " · anno " + year }),
       el("div", { class: "tiles" },
         tile("Netto proprietario", euro(total.net_cents)),
-        tile("Ricavo lordo", euro(total.gross_cents), "notti × ADR"),
+        tile("Ricavo lordo", euro(total.gross_cents)),
         tile("Netto su lordo", pct(total.net_ratio)),
         tile("Notti vendute", F.int.format(total.nights)),
-        tile("Occupancy", pct(total.occupancy), "sui " + L.daysInYear(year) + " giorni dell'anno"),
-        tile("ADR medio", euro(total.adr_cents), "ponderato sulle notti")),
+        tile("Occupazione", pct(total.occupancy)),
+        tile("ADR medio", euro(total.adr_cents))),
       netChart(year, series),
       el("div", { class: "kpi-tables" }, series.map(function (entry) {
         return el("div", { class: "p" + entry.prop.index },
@@ -1805,12 +1801,12 @@
     var income = [
       row("ADR medio", "per notte", each(amount, "adr_cents")), // a price: to the cent
       row("Notti vendute", null, each(nightsCount, "nights")),
-      row("Ricavi lordi", "notti × ADR", each(whole, "gross_cents")),
+      row("Ricavi lordi", null, each(whole, "gross_cents")),
       // What stays with the manager, the channels and the tax office, and its share of the gross.
       row("Trattenute", "Tasse + Gestione Agenzia", columns.map(function (column) {
         return { text: whole(column.withheld_cents), sub: column.withheld_ratio === null ? null : pct(column.withheld_ratio) };
       })),
-      row("Ricavi netti", "netto proprietario", each(whole, "net_cents"), true)
+      row("Ricavi netti", null, each(whole, "net_cents"), true)
     ];
     var costs = result.lines.map(function (line) {
       var cells = line.amounts.map(function (value) { return { text: value === null ? "n.a." : whole(value) }; });
@@ -1923,16 +1919,15 @@
     var total = result.total;
     var revised = "";
     if (typeof sheet.updated === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sheet.updated)) {
-      revised = " (ultima revisione: " + F.shortYear.format(dateOf(L.dayFromYmd(sheet.updated))) + ")";
+      revised = " · aggiornate il " + F.shortYear.format(dateOf(L.dayFromYmd(sheet.updated)));
     }
     // A house whose portal could not be read has no income to show: it is left out, and said.
     var left = state.props.filter(function (prop) { return props.indexOf(prop) < 0; })
       .map(function (prop) { return prop.label; });
     append(section, [
       // The income of a year still running is what is booked so far; the costs are the whole year's.
-      el("p", { class: "hint", text: "Entrate: prenotazioni acquisite finora per il " + year + ", dai portali dei gestori " +
-        "(aggiornate ogni notte). Spese: importi annui dal foglio delle spese" +
-        (sheet.year === year ? "" : " del " + sheet.year + ", in attesa del foglio " + year) + revised + "." }),
+      el("p", { class: "hint", text: "Prenotazioni ricevute per il " + year + " · Spese annue" +
+        (sheet.year === year ? "" : " dal foglio " + sheet.year + " (manca il " + year + ")") + revised }),
       left.length ? el("p", { class: "hint left-out" }, icon("unknown"),
         el("span", { text: (left.length === 1 ? "Non compresa: " : "Non comprese: ") + left.join(", ") +
           " (dati del portale non disponibili)." })) : null,
@@ -1944,7 +1939,7 @@
         tile("Notti di pareggio", nightsCount(total.breakeven_nights), "vendute: " + F.int.format(total.nights))),
       pnlTable(props, result),
       // Each figure is rounded on its own, as in any statement kept in whole euros.
-      el("p", { class: "hint rounding", text: "Importi arrotondati all'euro: un totale può differire di 1 € dalla somma delle sue voci." }),
+      el("p", { class: "hint rounding", text: "Importi arrotondati all’euro." }),
       costBars(props, result, year)
     ]);
     return section;
@@ -1954,9 +1949,8 @@
 
   /** A paragraph's words, with what the document makes bold, italic or underlined. */
   function ruleSpans(spans) {
-    return (Array.isArray(spans) ? spans : []).map(function (span) {
-      var text = span && typeof span.t === "string" ? span.t : "";
-      var node = document.createTextNode(text);
+    return L.conciseRule(spans).map(function (span) {
+      var node = document.createTextNode(span.t);
       if (span && span.u) node = el("span", { class: "u" }, node);
       if (span && span.i) node = el("em", null, node);
       if (span && span.b) node = el("strong", null, node);
@@ -1996,9 +1990,7 @@
 
   function footer() {
     return el("footer", { class: "foot" },
-      el("p", { text: "«Libera»: nessuna prenotazione e nessun blocco nel portale del gestore all'ultimo aggiornamento. Resta in vendita, quindi può essere prenotata da ospiti in qualsiasi momento: prima di organizzarti fai bloccare le date." }),
-      el("p", { text: "«Bloccata»: date chiuse alla vendita dal proprietario o dal gestore, senza ospiti." }),
-      el("p", { text: "Gli orari di check-in e check-out sono quelli della casa: un soggiorno occupa la casa dall'ora di ingresso del primo giorno all'ora di uscita dell'ultimo." }),
+      el("p", { text: "Le date libere restano prenotabili. Quelle bloccate sono chiuse alla vendita e senza ospiti." }),
       state.family.note ? el("p", { text: state.family.note }) : null);
   }
 

@@ -644,6 +644,23 @@ var CaseCalLogic = (function () {
     return { max: ticks[ticks.length - 1], ticks: ticks };
   }
 
+  /** Omit the ownership aside on screen. It can span several formatted runs in Word. */
+  function conciseRule(spans) {
+    var runs = (Array.isArray(spans) ? spans : []).filter(function (span) {
+      return span && typeof span.t === "string";
+    });
+    var text = runs.map(function (span) { return span.t; }).join("");
+    var aside = /,?\s*[—–-]\s*lato\s+[^,;—–]{1,80}?\s+e\s+lato\s+[^,;—–]{1,80}?\s*[—–-]\s*,?\s*comproprietarie\s+delle\s+due\s+case\s+vacanze\s+di\s+famiglia,/i.exec(text);
+    if (!aside) return runs;
+    var start = aside.index, end = start + aside[0].length, offset = 0;
+    return runs.map(function (span) {
+      var before = span.t.slice(0, Math.max(0, start - offset));
+      var after = span.t.slice(Math.max(0, end - offset));
+      offset += span.t.length;
+      return Object.assign({}, span, { t: before + after });
+    }).filter(function (span) { return span.t; });
+  }
+
   /* ---- profit and loss ----
    * Income is what the portals report for the year. Costs are the yearly amounts the
    * owner keeps in a spreadsheet, one sheet per year (owner.costs): a list of lines,
@@ -831,6 +848,7 @@ var CaseCalLogic = (function () {
   }
 
   return {
+    conciseRule: conciseRule,
     lakeChange: lakeChange, panelOf: panelOf,
     DAY_MS: DAY_MS,
     dayOf: dayOf, dayFromYmd: dayFromYmd, parts: parts, ymd: ymd,

@@ -439,16 +439,17 @@ def stand_in_bucket(monkeypatch, files):
 
 
 def test_sync_publishes_the_costs_it_reads_from_the_bucket(monkeypatch, capsys, tmp_path):
-    bucket = stand_in_bucket(monkeypatch, {"spese.xlsx": workbook({"2026": year_rows("Vassena", "Santa Margherita")})})
+    rows = year_rows("Vassena", "Santa Margherita")
+    bucket = stand_in_bucket(monkeypatch, {"spese.xlsx": workbook({"2026": rows, "2027": rows})})
     family, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None, **BUCKET_ENV)
     assert bucket.asked == [(*BUCKET_ENV.values(), {})]  # the workbook, and nothing else: no file is a house's photo
-    assert "spese: lette" in printed and "degraded=false" in outputs
+    assert "spese: lette (2026, 2027)" in printed and "degraded=false" in outputs
     # No photo is kept beside the workbook: the houses have none. That is no fault, and the log
     # says so in a line of its own, where a photo uploaded under another name would be looked for.
     assert family["photos"] == {}
     assert "foto: nessun file per santa, vassena (atteso <casa>.jpg accanto al foglio delle spese)" in printed
     costs = published_figures(tmp_path)["costs"]
-    assert [sheet["year"] for sheet in costs] == [2026]
+    assert [sheet["year"] for sheet in costs] == [2026, 2027]
     assert costs[0]["lines"][0] == {"label": "TARI", "amounts": {"vassena": 54000, "santa": 18000}, "note": "saldo a dicembre"}
     for private in ("TARI", "saldo a dicembre", "540"):
         assert private not in printed  # the workbook is private, the log is not

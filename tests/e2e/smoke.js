@@ -439,7 +439,7 @@ async function main() {
 
   assert.ok((await page.locator(".month").count()) >= 2, "months rendered");
   assert.ok((await page.locator(".months .bar").count()) > 5, "stays drawn as bars");
-  assert.match(await page.textContent(".hours"), /Check-in dalle 15:00, check-out entro le 11:00/);
+  assert.equal(await page.textContent(".hours p"), "Check-in dalle 15:00, check-out entro le 11:00");
   assert.deepEqual(await page.locator(".keyart .cap").allTextContents(), ["15:00", "11:00"]);
   await barsFollowTheHouseHours(page);
   const labels = await page.locator(".months .bar .txt").allTextContents();
@@ -541,7 +541,7 @@ async function main() {
   const monthly = page.locator(".kpi-tables table").first();
   const headers = await monthly.locator("thead th").allTextContents();
   assert.deepEqual(headers.map((name) => name.replace(/\u00a0/g, " ")),
-    ["Mese", "Notti", "Occ.", "ADR", "Lordo*", "Imposta", "Netto proprietario", "Netto su lordo*"]);
+    ["Mese", "Notti", "Occ.", "ADR", "Lordo", "Imposta", "Netto proprietario", "Netto su lordo"]);
   const monthNames = await monthly.locator("tbody td:first-child").allTextContents();
   assert.deepEqual([monthNames.length, monthNames[0], monthNames[11]], [12, "Gennaio", "Dicembre"]);
   assert.match(await monthly.locator("tfoot").innerText(), /^Totale \d{4}\s/);
@@ -550,7 +550,7 @@ async function main() {
   assert.equal(monthlyCells.length, 13 * 7);
   for (const cell of monthlyCells) assert.match(cell, /^(\d{1,3}(\.\d{3})*|\d+%|–)$/, `"${cell}" is not a whole number`);
   assert.ok(monthlyCells.some((cell) => /^\d{1,3}\.\d{3}$/.test(cell)), "thousands are grouped");
-  assert.match(await page.locator(".kpi-tables .hint").innerText(), /Importi in euro, arrotondati all'unità.*lordo = notti × ADR/);
+  assert.equal(await page.locator(".kpi-tables .hint").innerText(), "Importi arrotondati all’euro.");
   // Nothing else among the figures: the year's bookings are neither listed nor summed up
   // (what the houses earned and cost is the P&L's business).
   assert.equal(await page.locator(".kpi-tables > div").count(), 1);
@@ -657,7 +657,7 @@ async function main() {
   assert.deepEqual(
     ["Ricavi netti", "Spese annue", "Margine", "Margine %", "Notti di pareggio"].map((label) => amountOf(headline[label])),
     ["Ricavi netti", "Totale spese", "Margine", "Margine %", "Notti di pareggio"].map((label) => rows[label][2]));
-  assert.match(await pnl.locator(".rounding").innerText(), /arrotondati all'euro/);
+  assert.equal(await pnl.locator(".rounding").innerText(), "Importi arrotondati all’euro.");
   // Where the costs go: a bar per cost, the largest first, split between the houses.
   const costBars = await readCostBars(page);
   assert.equal(costBars.length, costLabels.length);
@@ -988,7 +988,7 @@ async function main() {
 
   const phone = await open({ ...devices["iPhone 13"], colorScheme: "light" }, logUrl, github);
   await unlock(phone.page, PASSWORD);
-  await phone.page.waitForFunction(() => /Aggiornato con le modifiche di tutti/.test(document.querySelector(".people").textContent));
+  await phone.page.waitForSelector('.people[data-sync="ready"]');
   await waitForNames(phone.page, demoNames);
   const firstCall = github.calls[0];
   assert.equal(firstCall.method + " " + firstCall.path, "GET " + LOG_PATH);
@@ -1068,7 +1068,7 @@ async function main() {
   await submit(phone.page);
   await sheetGone(phone.page);
   await waitForNames(phone.page, [...demoNames, "Nonno Piero", "Zia Carla", "Salvato al terzo tentativo"]);
-  await phone.page.waitForFunction(() => /Aggiornato con le modifiche di tutti/.test(document.querySelector(".people").textContent));
+  await phone.page.waitForSelector('.people[data-sync="ready"]');
   // The other device was told to retry by its user.
   github.failWith = 403;
   await comeBack(desk.page);

@@ -876,3 +876,19 @@ test("myVAILLANT shows frost protection only below an 11 °C setpoint", () => {
   assert.equal(displayed(10, "off"), "off");
   assert.equal(displayed(10, "on", "Other"), "on");
 });
+
+test("the rules omit the ownership aside across Word runs without changing the source", () => {
+  const runs = [
+    { t: "Le famiglie — lato ", i: true }, { t: "Rossi", b: true }, { t: " e lato " },
+    { t: "Bianchi", b: true }, { t: " —, comproprietarie delle due case vacanze di famiglia, concordano", u: true },
+    { t: " quanto segue." }
+  ];
+  assert.deepEqual(L.conciseRule(runs), [
+    { t: "Le famiglie", i: true }, { t: " concordano", u: true }, { t: " quanto segue." }
+  ]);
+  assert.equal(runs[0].t, "Le famiglie — lato ");
+  const plain = runs.map(run => run.t).join("").replace("—,", "—");
+  assert.deepEqual(L.conciseRule([{ t: plain }]), [{ t: "Le famiglie concordano quanto segue." }]);
+  const other = [{ t: "Per le famiglie — lato Rossi e lato Bianchi — vale la stessa regola." }];
+  assert.deepEqual(L.conciseRule(other), other);
+});
