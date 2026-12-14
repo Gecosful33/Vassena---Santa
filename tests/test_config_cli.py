@@ -467,11 +467,12 @@ def test_sync_without_the_settings_of_the_costs_publishes_no_profit_and_loss(mon
     assert "spese" not in printed and "foto" not in printed and "degraded=false" in outputs
 
 
-def test_sync_publishes_videos_in_the_encrypted_calendar_only(monkeypatch, capsys, tmp_path):
+@pytest.mark.parametrize("name", ["video.csv", "Video%20%281%29.csv", "download.csv"])
+def test_sync_publishes_videos_in_the_encrypted_calendar_only(monkeypatch, capsys, tmp_path, name):
     bucket = stand_in_bucket(monkeypatch, {
         "spese.xlsx": workbook({"2026": year_rows("Vassena", "Santa")}),
-        "video.csv": (b"Casa;Titolo;Link\nSanta;Telecomando;https://youtube.com/shorts/TestVideo01\n"
-                      b"Vassena;;https://youtu.be/TestVideo02"),
+        name: (b"Casa;Titolo;Link\nSanta;Telecomando;https://youtube.com/shorts/TestVideo01\n"
+               b"Vassena;;https://youtu.be/TestVideo02"),
     })
     previous = [{"house": "vassena", "id": "TestVideo02", "title": "Cancello"}]
     monkeypatch.setattr(cli, "previous_from_site", lambda *a, **k: sync.PreviousPage(videos=previous))
@@ -479,7 +480,7 @@ def test_sync_publishes_videos_in_the_encrypted_calendar_only(monkeypatch, capsy
     assert family["videos"] == [{"house": "santa", "id": "TestVideo01", "title": "Telecomando"}, *previous]
     assert "::notice::video: letti (2), con titolo (2), per casa (santa 1, vassena 1)" in printed
     assert "degraded=false" in outputs and len(bucket.listed) == 2
-    assert [call[0].rsplit("/", 1)[1] for call in bucket.asked] == ["spese.xlsx", "video.csv"]
+    assert [call[0].rsplit("/", 1)[1] for call in bucket.asked] == ["spese.xlsx", name]
     page = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
     for private in ("TestVideo01", "TestVideo02", "Telecomando", "Cancello"):
         assert private not in printed + outputs + page

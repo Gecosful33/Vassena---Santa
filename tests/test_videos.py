@@ -9,6 +9,24 @@ from casecal import videos
 HOUSES = {"mare", "lago"}
 
 
+@pytest.mark.parametrize("filename", [
+    "Video.CSV", "video (1).csv", "VIDEO 2.csv", "video.csv.txt", "video.csv (2)",
+    "copia di video.csv", "video", "download.csv", " video.csv ",
+])
+def test_a_renamed_download_can_still_be_used(filename):
+    files = ["spese.xlsx", "casa.jpg", "regole.docx", "~$video.csv", "._video.csv", filename]
+    assert videos.catalogue_name(files) == filename
+    assert videos.catalogue_name(files + ["video.csv"]) == "video.csv"
+
+
+def test_an_ambiguous_choice_does_not_guess_or_disclose_the_names():
+    assert videos.catalogue_name(["video.mp4", "spese.xlsx", "nome.txt"]) is None
+    assert videos.catalogue_name(["other.csv", "Video (3).csv"]) == "Video (3).csv"
+    with pytest.raises(videos.VideoError) as fault:
+        videos.catalogue_name(["private1.csv", "private2.csv"])
+    assert "private" not in str(fault.value)
+
+
 @pytest.mark.parametrize("link", [
     "https://youtube.com/shorts/TestVideo01",
     "https://www.youtube.com/shorts/TestVideo01/?si=ignore-me",

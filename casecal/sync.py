@@ -535,9 +535,10 @@ def videos_state(
     try:
         where = r2.canonical(url, config.bucket)
         files = (listing or r2.entries)(where, key_id, secret)
-        if not any(entry.name == videos.FILENAME for entry in files):
+        name = videos.catalogue_name([entry.name for entry in files])
+        if name is None:
             return VideosState([], [])
-        data = r2.fetch(r2.sibling(where, videos.FILENAME), key_id, secret, max_bytes=videos.MAX_BYTES)
+        data = r2.fetch(r2.sibling(where, name), key_id, secret, max_bytes=videos.MAX_BYTES)
         rows = videos.parse_videos(data, {prop.id for prop in config.properties})
         if any(not row["title"] for row in rows):
             videos.fill_titles(rows, load_previous().videos)

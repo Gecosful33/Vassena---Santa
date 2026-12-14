@@ -345,7 +345,9 @@ ultima e mostra i video di ciascuna casa nell'ordine del file.
    di `youtu.be` e quelli di modifica dei singoli video in Studio.
 2. Caricare il file nel bucket privato del passo 7, accanto al foglio delle spese.
    I link e i titoli restano nella parte cifrata della pagina. Tenere il file fuori
-   dal repository pubblico.
+   dal repository pubblico. Il nome `video.csv` ha la precedenza. Se il browser ha
+   rinominato il download, funziona anche una copia come `Video (1).csv` o un unico
+   CSV nella stessa cartella, purché rispetti il formato indicato.
 3. Usare «Aggiorna ora» o aspettare la prossima lettura notturna. Il riepilogo di
    GitHub Actions indica quanti video ha letto per casa e quanti hanno un titolo.
 
@@ -358,7 +360,7 @@ La scheda apre YouTube in una nuova finestra solo quando si sceglie un video.
 La visibilità rimane quella impostata su YouTube. Per vedere un video privato occorre
 usare un account Google autorizzato. Se il file contiene un errore, la pagina mantiene
 l'elenco precedente e segnala la riga da correggere, quando possibile. Rimuovendo
-`video.csv` dal bucket si toglie la scheda al prossimo aggiornamento completo.
+l'elenco e le sue copie dal bucket si toglie la scheda al prossimo aggiornamento completo.
 
 ## Cosa mostra la pagina
 

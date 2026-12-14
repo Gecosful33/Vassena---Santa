@@ -19,6 +19,31 @@ class VideoError(ValueError):
     """Safe for a public log: never include a title, link or video id."""
 
 
+def catalogue_name(names: list[str]) -> str | None:
+    """Prefer the agreed name. Browsers can add a number or rename a download.
+
+    Only an unambiguous alternative is accepted, and the same strict CSV
+    validation still applies. Use the original spelling for R2's signed GET.
+    """
+    if FILENAME in names:
+        return FILENAME
+    exact, labelled, other = [], [], []
+    for name in names:
+        key = name.strip().casefold()
+        if key.startswith(("~$", ".")):
+            continue
+        if key == FILENAME:
+            exact.append(name)
+        elif "video" in key and (key.endswith((".csv", ".txt")) or re.fullmatch(r"video(?:\.csv)?(?: \(\d+\))?", key)):
+            labelled.append(name)
+        elif key.endswith(".csv"):
+            other.append(name)
+    candidates = exact or labelled or other
+    if len(candidates) > 1:
+        raise VideoError("più file CSV possibili, chiamare video.csv quello da usare")
+    return candidates[0] if candidates else None
+
+
 def youtube_id(link: str) -> str:
     """Read only the id. Neither the supplied host nor its query is used for navigation."""
     try:

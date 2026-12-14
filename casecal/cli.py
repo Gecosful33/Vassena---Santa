@@ -233,6 +233,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
             f"{prop.id} {sum(row['house'] == prop.id for row in videos.videos)}" for prop in config.properties
         )
         _notice(f"video: letti ({len(videos.videos)}), con titolo ({titled}), per casa ({counts})")
+    elif costs.fresh and not videos.warnings:
+        _notice("video: nessun elenco CSV nella cartella del foglio spese")
     if family_layer.log:
         _notice(f"calendario: scelte predefinite ({len(snapshot.groups)})")
     # The owner's alert: written by the workflow's own token (ALERTS_TOKEN), so that
