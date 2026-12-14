@@ -489,6 +489,35 @@ test("a name is shortened by dropping the word for family", () => {
   assert.equal(L.shortName("Famiglia"), "Famiglia"); // nothing would be left
 });
 
+test("video links follow house order, even when a house is offline, and default titles restart at one", () => {
+  const props = [{ id: "mare", missing: true }, { id: "lago" }, { id: "vuota" }];
+  assert.deepEqual(L.videoGroups(props, undefined), []);
+  assert.deepEqual(L.videoGroups(props, []), []);
+  const groups = L.videoGroups(props, [
+    { house: "lago", id: "TestVideo01", title: "  " },
+    { house: "mare", id: "TestVideo02", title: "" },
+    { house: "mare", id: "TestVideo03", title: "  Impianto <A> " },
+    { house: "lago", id: "malformed?x", title: "URL" },
+    { house: "lago", id: "TestVideo04", title: "" },
+    { house: "unknown", id: "TestVideo05", title: "Altro" }, null
+  ]);
+  assert.deepEqual(groups, [
+    { prop: props[0], items: [{ id: "TestVideo02", title: "Video 1" }, { id: "TestVideo03", title: "Impianto <A>" }] },
+    { prop: props[1], items: [{ id: "TestVideo01", title: "Video 1" }, { id: "TestVideo04", title: "Video 2" }] }
+  ]);
+});
+
+test("family colours follow the fixed choices across houses, regardless of spelling or order", () => {
+  const palette = L.familyPalette(["ROSSI", "Famiglia Bianchi", "  Rossi "]);
+  assert.deepEqual(palette.choices.map((item) => item.label), ["Rossi", "Bianchi"]);
+  assert.deepEqual(palette.forName(" fam. Rossi "), { label: "Rossi", mark: "R", tone: "teal" });
+  assert.deepEqual(palette.forName("BIANCHI"), { label: "Bianchi", mark: "B", tone: "rose" });
+  const reversed = L.familyPalette(["Bianchi", "Rossi"]);
+  assert.deepEqual(reversed.forName("ROSSI"), palette.forName("Rossi"));
+  assert.deepEqual(palette.forName("Rita"), { label: "Altro", mark: "R", tone: "slate" });
+  assert.equal(L.familyPalette([]).forName("Zia").tone, "slate");
+});
+
 const STATUS_CASES = require("../fixtures/entry_status.json");
 
 test("the page judges a period as the nightly job does", () => {

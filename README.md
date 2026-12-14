@@ -130,6 +130,10 @@ chiunque altro; senza questo secret il nome si scrive a mano. Sta in un secret e
 `properties.toml` perché il repository è pubblico: i nomi viaggiano solo nella parte
 cifrata della pagina.
 
+Il calendario assegna due colori alle scelte fisse in ordine alfabetico, rosa alla
+prima e verde petrolio alla seconda. I colori sono gli stessi in entrambe le case.
+Chi sceglie «Altro» può scrivere il nome a mano. I nomi aggiuntivi appaiono in grigio.
+
 ### 7. Attivare il P&L (facoltativo)
 
 Il P&L mette a confronto le entrate lette dai portali con le spese annue di ciascuna
@@ -329,6 +333,33 @@ una notte il documento non si scarica o non si legge (o i `.docx` sono più d'un
 pagina tiene le regole già pubblicate e il job lo segnala. Le regole viaggiano nella
 parte cifrata della pagina, con il calendario: le legge chiunque abbia la password.
 
+### 11. I video di istruzioni (facoltativo)
+
+La scheda «Video» raccoglie i collegamenti a YouTube per tutte le case. Compare per
+ultima e mostra i video di ciascuna casa nell'ordine del file.
+
+1. Preparare un file `video.csv` in UTF-8. La prima riga è `Casa;Titolo;Link`.
+   Si può usare anche la virgola come separatore. Per ogni video compilare una riga
+   con l'identificativo della casa (`santa` o `vassena`), il titolo facoltativo e il
+   link HTTPS a YouTube. Sono validi i link ai video, agli Shorts, i link brevi
+   di `youtu.be` e quelli di modifica dei singoli video in Studio.
+2. Caricare il file nel bucket privato del passo 7, accanto al foglio delle spese.
+   I link e i titoli restano nella parte cifrata della pagina. Tenere il file fuori
+   dal repository pubblico.
+3. Usare «Aggiorna ora» o aspettare la prossima lettura notturna. Il riepilogo di
+   GitHub Actions indica quanti video ha letto per casa e quanti hanno un titolo.
+
+Se il titolo è vuoto, il programma riusa quello già letto per il video oppure chiede
+il titolo a YouTube tramite oEmbed, senza accedere all'account. Se YouTube non lo
+fornisce, compare «Video 1», «Video 2» e così via per ciascuna casa. Il titolo scritto
+nel file ha sempre la precedenza. Per modificarlo basta sostituire il file su R2.
+
+La scheda apre YouTube in una nuova finestra solo quando si sceglie un video.
+La visibilità rimane quella impostata su YouTube. Per vedere un video privato occorre
+usare un account Google autorizzato. Se il file contiene un errore, la pagina mantiene
+l'elenco precedente e segnala la riga da correggere, quando possibile. Rimuovendo
+`video.csv` dal bucket si toglie la scheda al prossimo aggiornamento completo.
+
 ## Cosa mostra la pagina
 
 Con la password si vede tutto. In alto c'è una scheda per casa, con la sua foto se è
@@ -362,12 +393,15 @@ al pomeriggio e quello di partenza lo torna dalla tarda mattinata; in un cambio 
 giornata le due barre non si toccano e resta scoperto l'intervallo fra uscita e
 ingresso.
 
-Ogni barra porta la sigla della casa e, se c'è spazio, il numero di ospiti e il canale;
-un testo che non entra non viene scritto (resta nel riquadro che si apre toccando il
-giorno e nella tabella dei soggiorni). Le barre piene sono soggiorni di ospiti, quelle
-chiare date bloccate. Gli stessi orari compaiono per esteso nel riquadro del giorno,
-nelle schede «Prossimi ospiti» e nelle tabelle. I colori seguono l'ordine delle case in
-`properties.toml`: la prima è viola, la seconda arancione.
+Le barre degli ospiti portano la sigla della casa e, se c'è spazio, il numero di
+ospiti e il canale. Toccando il giorno si leggono i dettagli. Il colore pieno della
+casa indica gli ospiti, quello chiaro le date bloccate. La prima casa in
+`properties.toml` è viola, la seconda arancione.
+
+Le barre della famiglia riportano le iniziali e il colore di chi usa la casa.
+Se due persone condividono le date, la barra mostra entrambi i colori. Un contorno
+tratteggiato indica «Da bloccare», uno puntinato «Da verificare» e uno rosso un
+conflitto con una prenotazione degli ospiti.
 
 Gli orari si impostano in `properties.toml` con `check_in` e `check_out`: valgono per
 tutte le case, e una casa con orari diversi li ridefinisce nel proprio blocco.

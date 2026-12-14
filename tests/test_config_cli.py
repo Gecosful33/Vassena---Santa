@@ -463,7 +463,39 @@ def test_sync_without_the_settings_of_the_costs_publishes_no_profit_and_loss(mon
     monkeypatch.setattr("casecal.r2.entries", never)
     family, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None)
     assert published_figures(tmp_path)["costs"] == [] and family["photos"] == {}
+    assert family["videos"] == []
     assert "spese" not in printed and "foto" not in printed and "degraded=false" in outputs
+
+
+def test_sync_publishes_videos_in_the_encrypted_calendar_only(monkeypatch, capsys, tmp_path):
+    bucket = stand_in_bucket(monkeypatch, {
+        "spese.xlsx": workbook({"2026": year_rows("Vassena", "Santa")}),
+        "video.csv": (b"Casa;Titolo;Link\nSanta;Telecomando;https://youtube.com/shorts/TestVideo01\n"
+                      b"Vassena;;https://youtu.be/TestVideo02"),
+    })
+    previous = [{"house": "vassena", "id": "TestVideo02", "title": "Cancello"}]
+    monkeypatch.setattr(cli, "previous_from_site", lambda *a, **k: sync.PreviousPage(videos=previous))
+    family, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None, GITHUB_ACTIONS="true", **BUCKET_ENV)
+    assert family["videos"] == [{"house": "santa", "id": "TestVideo01", "title": "Telecomando"}, *previous]
+    assert "::notice::video: letti (2), con titolo (2), per casa (santa 1, vassena 1)" in printed
+    assert "degraded=false" in outputs and len(bucket.listed) == 2
+    assert [call[0].rsplit("/", 1)[1] for call in bucket.asked] == ["spese.xlsx", "video.csv"]
+    page = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+    for private in ("TestVideo01", "TestVideo02", "Telecomando", "Cancello"):
+        assert private not in printed + outputs + page
+
+
+def test_sync_keeps_previous_videos_if_the_new_file_is_broken(monkeypatch, capsys, tmp_path):
+    stand_in_bucket(monkeypatch, {
+        "spese.xlsx": workbook({"2026": year_rows("Vassena", "Santa")}),
+        "video.csv": b"Casa;Titolo;Link\nSanta;Telecomando;https://example.org/TestVideo01",
+    })
+    previous = [{"house": "vassena", "id": "TestVideo02", "title": "Cancello"}]
+    monkeypatch.setattr(cli, "previous_from_site", lambda *a, **k: sync.PreviousPage(videos=previous))
+    family, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None, **BUCKET_ENV)
+    assert family["videos"] == previous and "degraded=true" in outputs
+    assert "video: elenco non letto" in printed and "riga 2" in printed
+    assert "TestVideo" not in printed and "Telecomando" not in printed
 
 
 def test_sync_publishes_the_photos_kept_beside_the_workbook(monkeypatch, capsys, tmp_path):

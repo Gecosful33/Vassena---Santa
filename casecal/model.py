@@ -382,6 +382,8 @@ class Snapshot:
     status: dict[str, Any] | None = None
     # The house rules the family agreed on (see rules.py). None: no «Regole» tab.
     rules: Any = None
+    # Private instruction videos, grouped by the browser after unlocking.
+    videos: list[dict[str, str]] = field(default_factory=list)
 
     def family_payload(self) -> dict[str, Any]:
         return {
@@ -401,6 +403,7 @@ class Snapshot:
             "status": self.status,
             # With the calendar: the rules are for whoever uses the houses.
             "rules": self.rules.to_dict() if self.rules is not None else None,
+            "videos": self.videos,
         }
 
     def owner_payload(self) -> dict[str, Any]:

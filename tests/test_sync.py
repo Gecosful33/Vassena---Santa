@@ -237,10 +237,12 @@ def _as_published_with_two_passphrases(envelope, snapshot):
 
 def test_previous_data_is_recovered_from_the_published_page(tmp_path, monkeypatch):
     original = house("vassena", NOW - timedelta(days=1))
-    envelope = _published_envelope(tmp_path, Snapshot(generated_at=NOW, properties=[original]))
+    videos = [{"house": "vassena", "id": "TestVideo01", "title": "Luce"}]
+    envelope = _published_envelope(tmp_path, Snapshot(generated_at=NOW, properties=[original], videos=videos))
     monkeypatch.setattr(sync, "fetch_published_envelope", lambda url: envelope)
     restored = previous_from_site("https://example.github.io/repo", passphrase=FAMILY)
     assert restored.properties == {"vassena": original}
+    assert restored.videos == videos
     assert restored.entries == [] and restored.log is None
 
 

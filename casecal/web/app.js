@@ -20,15 +20,16 @@
     return {
       // `family` is the calendar, `owner` the figures: both open with the one password.
       // `house` is the house on show: the page deals with one at a time.
-      // `extra` is the view on show instead of a house: the profit and loss (PNL) or the
-      // house rules (RULES); null while a house is on show.
+      // `extra` is the view on show instead of a house (P&L, rules or videos).
       family: null, owner: null, props: [], today: 0, house: null, year: null, extra: null, pnlYear: null,
+      videoGroups: [],
       showPast: false, allGuests: {}, remembered: false,
       // The family's own entries: the current map, where changes are written (null =
       // read-only page), how far the log has been read, and the key that opens it.
       entries: {}, store: null, cursor: 0, familyKey: null,
       sync: { phase: "off", code: null },
-      groups: [] // the families the entry form offers as fixed choices (empty: free text)
+      groups: [], // the families the entry form offers as fixed choices (empty: free text)
+      palette: null
     };
   }
 
@@ -58,6 +59,8 @@
   function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
 
   var ICONS = {
+    play: "M5 3l8 5-8 5z",
+    external: "M4 12l8-8M5 4h7v7",
     free: "M3 8.5l3.2 3.2L13 5",
     booking: "M4.5 7.5h7V13h-7zM6 7.5V5.6a2 2 0 0 1 4 0v1.9",
     lock: "M4.5 7.5h7V13h-7zM6 7.5V5.6a2 2 0 0 1 4 0v1.9",
@@ -238,6 +241,7 @@
       prop.badge = marks[index];
       prop.photo = photos[prop.id] || null;
     });
+    state.videoGroups = L.videoGroups(state.props, opened.family.videos);
     state.today = L.todayInZone(opened.family.tz, Date.now());
     document.title = opened.family.title || genericTitle;
     // The house this device looked at last, or the first one.
@@ -255,6 +259,7 @@
       if (typeof name !== "string" || !name.trim() || name.length > 80) return;
       if (state.groups.indexOf(name.trim()) < 0) state.groups.push(name.trim());
     });
+    state.palette = L.familyPalette(state.groups);
     var log = opened.family.log;
     state.store = Store.open(log, { storage: browserStorage() });
     state.cursor = log && typeof log.cursor === "number" ? log.cursor : 0;
@@ -704,7 +709,7 @@
 
   function entryItem(entry, prop) {
     return el("li", { class: "entry" },
-      el("div", { class: "entry-who" }, el("strong", { text: entry.who }),
+      el("div", { class: "entry-who" }, el("strong", { class: "who " + state.palette.forName(entry.who).tone, text: entry.who }),
         entry.by ? el("span", { class: "sub", text: "segnato da " + entry.by }) : null),
       el("div", { class: "entry-dates", text: dayLabel(entry.start) + " → " + dayLabel(entry.end) +
         " · " + nights(entry.end - entry.start) }),
@@ -767,7 +772,10 @@
           if (picked === OTHER) who.focus();
           refreshPreview();
         });
-        return el("label", null, input, el("span", { text: value === OTHER ? "Altro" : value }));
+        return el("label", null, input, el("span", {
+          class: "who " + (value === OTHER ? "slate" : state.palette.forName(value).tone),
+          text: value === OTHER ? "Altro" : value
+        }));
       })) : null;
     who.hidden = picked !== OTHER;
     function whoValue() { return picked === OTHER ? who.value : (picked || ""); }
@@ -1099,7 +1107,7 @@
   }
 
   // The tabs that are not a house (a house's id has no such characters).
-  var PNL = "p&l", RULES = "rules&";
+  var PNL = "p&l", RULES = "rules&", VIDEOS = "videos&";
 
   /** The cost sheets the profit and loss is drawn from; none where the owner keeps no such sheet. */
   function pnlSheets() { return state.owner ? L.costSheets(state.owner.costs) : []; }
@@ -1110,21 +1118,17 @@
     return rules && Array.isArray(rules.blocks) ? rules.blocks : [];
   }
 
-  /**
-   * One tab per house: everything below shows the house chosen here. Where the costs of
-   * the houses are known there is one more, for the profit and loss of all of them; where
-   * the family's rules are known, one more for them.
-   */
+  /** One tab per house, then the shared views that have data. */
   function houseTabs() {
     var options = views();
     if (options.length < 2) return null;
     var withExtra = options.some(function (option) { return option.index === undefined; });
-    return el("div", null, segmented("house", withExtra ? "Vista" : "Casa", options, currentView(), showView));
+    return el("div", { class: "views" }, segmented("house", withExtra ? "Vista" : "Casa", options, currentView(), showView));
   }
 
-  /** Show a house, the profit and loss, or the rules. */
+  /** Remember the last house even when switching to a shared view. */
   function showView(id, key) {
-    state.extra = id === PNL || id === RULES ? id : null;
+    state.extra = id === PNL || id === RULES || id === VIDEOS ? id : null;
     if (!state.extra) {
       state.house = id;
       rememberHouse(id);
@@ -1132,13 +1136,14 @@
     render(key);
   }
 
-  /** The views the tabs lead to, in their order: the houses, then the profit and loss and the rules where there are. */
+  /** The tab order is also the swipe order. */
   function views() {
     var all = state.props.map(function (prop) {
       return { id: prop.id, label: prop.label, index: prop.index, photo: prop.photo };
     });
     if (pnlSheets().length) all.push({ id: PNL, label: "P&L" });
     if (ruleBlocks().length) all.push({ id: RULES, label: "Regole" });
+    if (state.videoGroups.length) all.push({ id: VIDEOS, label: "Video" });
     return all;
   }
 
@@ -1362,39 +1367,24 @@
     node.style.width = "calc((" + edge(right, true, columns) + ") - (" + edge(left, false, columns) + "))";
   }
 
-  /** Legend of the calendar: who is who, what a bar means, and at what hour it starts and ends. */
-  function calendarKey(props) {
-    var first = props[0].hours;
-    var sameHours = props.every(function (prop) {
-      return prop.hours.checkIn === first.checkIn && prop.hours.checkOut === first.checkOut;
-    });
-    // A three-day stay drawn to scale: in at check-in time, out at check-out time.
-    var sample = el("i", { class: "bar booking" });
-    place(sample, first.inAt, 2 + first.outAt, 3);
-    var arrives = el("span", { class: "cap", text: first.checkIn });
-    arrives.style.left = "calc(" + edge(first.inAt, false, 3) + ")";
-    var leaves = el("span", { class: "cap", text: first.checkOut });
-    leaves.style.left = "calc(" + edge(2 + first.outAt, true, 3) + ")";
-    var art = el("div", { class: "keyart p" + props[0].index, "aria-hidden": "true" },
-      el("i", { class: "keytile" }), el("i", { class: "keytile" }), el("i", { class: "keytile" }), sample, arrives, leaves);
-
-    function hours(times) {
-      return "Check-in dalle " + times.checkIn + ", check-out entro le " + times.checkOut;
+  /** Match the bars of the selected house. Show exceptional states only when present. */
+  function calendarKey(prop, runs) {
+    function chip(kind, label) {
+      return el("span", null, el("i", { class: "chip " + kind, "aria-hidden": "true" }), label);
     }
-    var words = sameHours ? el("strong", { text: hours(first) })
-      : props.map(function (prop) { return prop.label + " · " + hours(prop.hours); }).join(". ");
-
-    return el("div", { class: "key" },
-      el("div", { class: "legend" },
-        props.map(function (prop) {
-          return el("span", { class: "p" + prop.index }, el("b", { class: "tag", text: prop.badge }), prop.label);
-        }),
-        el("span", null, el("i", { class: "chip solid" }), "Ospiti"),
-        el("span", null, el("i", { class: "chip pale" }), "Bloccata"),
-        el("span", null, el("i", { class: "chip mid" }), "Uso famiglia"),
-        el("span", null, el("i", { class: "chip dashed" }), "Uso famiglia non ancora bloccato"),
-        el("span", null, el("i", { class: "chip none" }), "Libera")),
-      el("div", { class: "hours" }, art, el("p", null, words)));
+    var other = runs.some(function (run) {
+      return run.entries.some(function (entry) { return state.palette.forName(entry.who).tone === "slate"; });
+    });
+    return el("div", { class: "key p" + prop.index },
+      el("div", { class: "legend", role: "group", "aria-label": "Legenda del calendario" },
+        chip("free", STATE_TEXT.free), chip("booking", STATE_TEXT.booking), chip("closed", STATE_TEXT.closed),
+        state.palette.choices.map(function (choice) { return chip(choice.tone, choice.label); }),
+        chip("pending", "Da bloccare"),
+        other ? chip("slate", "Altro") : null,
+        runs.some(function (run) { return run.state === "unknown"; }) ? chip("unknown", "Da verificare") : null,
+        runs.some(function (run) { return run.state === "conflict"; }) ? chip("conflict", "Conflitto") : null),
+      el("p", { class: "hours" }, "Check-in dalle ", el("strong", { text: prop.hours.checkIn }),
+        " · Check-out entro le ", el("strong", { text: prop.hours.checkOut })));
   }
 
   /** Who in the family has the house on the night of `day`, in words; "" if nobody. */
@@ -1457,7 +1447,7 @@
           bar.labels = barLabels(stay);
           place(bar, segment.left, segment.right, 7);
           return bar;
-        }), familyBars(prop, week, runs[prop.id]));
+        }), familyBars(week, runs[prop.id]));
       }));
       block.appendChild(el("div", { class: "week" }, cells, lanes));
     });
@@ -1469,21 +1459,33 @@
    * `runs` are the stretches worked out by L.familyRuns: where two periods share
    * nights there is one bar with both names, flush against the bars on either side.
    */
-  function familyBars(prop, week, runs) {
+  function familyBars(week, runs) {
     return L.clipToWeek(runs, week).map(function (segment) {
       var run = segment.span, names = [];
       run.entries.forEach(function (entry) { if (names.indexOf(entry.who) < 0) names.push(entry.who); });
       var full = names.join(" + "), short = names.map(L.shortName).join(" + ");
-      var suffix = run.state === "pending" ? " · da far bloccare" : run.state === "conflict" ? " · ci sono ospiti" : "";
+      var people = names.map(state.palette.forName);
+      var tones = people.map(function (person) { return person.tone; }).filter(function (tone, i, all) {
+        return all.indexOf(tone) === i;
+      });
+      var initials = people.map(function (person) { return person.mark; }).join("+");
+      var suffix = run.state === "pending" ? " · da bloccare" : run.state === "conflict" ? " · ci sono ospiti"
+        : run.state === "unknown" ? " · da verificare" : "";
       var over = run.entries.every(function (entry) { return entry.end <= state.today; });
       var bar = el("div", {
-        class: "bar family " + run.state +
+        class: "bar family " + run.state + " " + tones[0] +
           (segment.cutLeft ? " cut-l" : run.joinLeft ? " join-l" : "") +
           (segment.cutRight ? " cut-r" : run.joinRight ? " join-r" : "") + (over ? " past" : ""),
         "data-stay": "family:" + run.entries.map(function (entry) { return entry.id; }).join("+"),
         "data-from": String(Math.floor(run.from + 1e-9)), "data-to": String(Math.floor(run.to + 1e-9)),
         title: full + suffix // a piece too short for words still says whose it is
-      }, el("b", { class: "tag", text: prop.badge }), el("span", { class: "txt" }));
+      }, el("b", { class: "tag", text: initials }), el("span", { class: "txt" }));
+      if (tones.length > 1) {
+        // Horizontal bands show simultaneous use, without suggesting a change of occupant at midday.
+        bar.style.setProperty("--shared", "linear-gradient(" + tones.map(function (tone, i) {
+          return "var(--" + tone + ") " + (i * 100 / tones.length) + "% " + ((i + 1) * 100 / tones.length) + "%";
+        }).join(", ") + ")");
+      }
       // Longest first; the first that fits is written (see fitLabels).
       bar.labels = [full + suffix, full, short + suffix, short].filter(function (label, index, all) {
         return all.indexOf(label) === index;
@@ -1553,19 +1555,22 @@
       append(section, el("p", { class: "empty", text: "Nessun calendario da mostrare." }));
       return section;
     }
-    append(section, calendarKey(props));
-    append(section, el("p", { class: "hint tap", text: state.store
-      ? "Tocca un giorno per i dettagli o per aggiungere un periodo."
-      : "Tocca un giorno per i dettagli." }));
     var today = L.parts(state.today);
     var to = Math.max.apply(null, props.map(function (prop) { return prop.to; }));
     var from = state.showPast ? Math.min.apply(null, props.map(function (prop) { return prop.from; }))
       : L.dayOf(today.y, today.m, 1);
+    var runs = {};
+    props.forEach(function (prop) {
+      runs[prop.id] = L.familyRuns(L.entriesOf(state.entries, prop.id), prop).filter(function (run) {
+        return run.to > from && run.from < to;
+      });
+    });
+    append(section, calendarKey(props[0], runs[props[0].id]));
+    append(section, el("p", { class: "hint tap", text: state.store
+      ? "Tocca un giorno per dettagli o nuove date."
+      : "Tocca un giorno per i dettagli." }));
     var months = L.monthsBetween(from, to);
     var focusDay = state.today >= from && state.today < to ? state.today : from;
-    // The family's periods of each house, as stretches to draw: worked out once for all the months.
-    var runs = {};
-    props.forEach(function (prop) { runs[prop.id] = L.familyRuns(L.entriesOf(state.entries, prop.id), prop); });
     var grid = el("div", { class: "months" + (props.length === 1 ? " single" : "") },
       months.map(function (month) { return monthBlock(month, props, focusDay, runs); }));
     var laneHeight = props.length === 1 ? 26 : 20;
@@ -1984,6 +1989,24 @@
     return section;
   }
 
+  /** Use plain links: no player or remote thumbnail loads when the page is opened. */
+  function videosSection() {
+    return el("section", { class: "card videos" },
+      el("div", { class: "section-head" }, el("h2", { text: "Video di istruzioni" })),
+      el("div", { class: "video-groups" }, state.videoGroups.map(function (group) {
+        return el("section", { class: "video-house p" + group.prop.index },
+          el("div", { class: "house-head" }, el("i", { class: "swatch", "aria-hidden": "true" }),
+            el("h3", { text: group.prop.label }), el("span", { class: "hint", text: group.items.length + " video" })),
+          el("ul", null, group.items.map(function (item) {
+            return el("li", null, el("a", {
+              href: "https://www.youtube.com/watch?v=" + item.id,
+              target: "_blank", rel: "noopener noreferrer",
+              "aria-label": item.title + " · " + group.prop.label + " (YouTube, nuova scheda)"
+            }, icon("play"), el("span", { text: item.title }), icon("external")));
+          })));
+      })));
+  }
+
   function footer() {
     return el("footer", { class: "foot" },
       el("p", { text: "Le date libere restano prenotabili. Quelle bloccate sono chiuse alla vendita e senza ospiti." }),
@@ -1999,7 +2022,8 @@
     root.appendChild(el("div", { class: "shell" }, header(), banners(), houseTabs(),
       state.extra === PNL ? pnlSection()
         : state.extra === RULES ? rulesSection()
-          : [controlPanel(), availability(), calendar(), familySection(), ownerSection(), footer()]));
+          : state.extra === VIDEOS ? videosSection()
+            : [controlPanel(), availability(), calendar(), familySection(), ownerSection(), footer()]));
     window.scrollTo(0, scroll);
     fitLabels();
     // Not while a sheet is open: the focus belongs inside it, and it will ask for it back.

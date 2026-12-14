@@ -6,6 +6,7 @@ import argparse
 import os
 import sys
 from datetime import datetime, timezone
+from functools import cache
 from typing import Sequence
 
 from . import r2
@@ -34,6 +35,7 @@ from .sync import (
     previous_from_site,
     publish,
     refresh_status,
+    videos_state,
 )
 
 EXIT_OK, EXIT_ABORTED, EXIT_CONFIG = 0, 1, 2
@@ -54,6 +56,14 @@ def _in_actions() -> bool:
 
 def _say(message: str) -> None:
     print(f"[casecal] {message}", flush=True)
+
+
+def _notice(message: str) -> None:
+    """Make aggregate import results visible on the workflow summary."""
+    if _in_actions():
+        print(f"::notice::{message}", flush=True)
+    else:
+        _say(message)
 
 
 def _problem(level: str, message: str) -> None:
@@ -178,32 +188,22 @@ def cmd_sync(args: argparse.Namespace) -> int:
     if family_layer.log:
         _say("registro di famiglia: letto")
     # The running costs, from the owner's workbook: optional, they turn on the profit and loss.
-    costs = costs_state(
-        config,
+    bucket = dict(
         url=os.environ.get("COSTS_R2_URL", "").strip() or None,
         key_id=os.environ.get("COSTS_R2_ACCESS_KEY_ID", "").strip() or None,
         secret=os.environ.get("COSTS_R2_SECRET_ACCESS_KEY", "").strip() or None,
         load_previous=load_previous,
     )
+    costs = costs_state(config, **bucket)
     snapshot.costs = costs.sheets
     if costs.warnings:
         report.warnings["spese"] = costs.warnings
     if costs.fresh:
         # Confirm which sheets were imported without putting amounts or labels in the public log.
         years = ", ".join(str(sheet.year) for sheet in costs.sheets)
-        message = f"spese: lette ({years})"
-        if _in_actions():
-            print(f"::notice::{message}", flush=True)
-        else:
-            _say(message)
+        _notice(f"spese: lette ({years})")
     # A photo of each house, kept beside that workbook: optional too.
-    photos = photos_state(
-        config,
-        url=os.environ.get("COSTS_R2_URL", "").strip() or None,
-        key_id=os.environ.get("COSTS_R2_ACCESS_KEY_ID", "").strip() or None,
-        secret=os.environ.get("COSTS_R2_SECRET_ACCESS_KEY", "").strip() or None,
-        load_previous=load_previous,
-    )
+    photos = photos_state(config, **bucket)
     snapshot.photos = photos.photos
     if photos.warnings:
         report.warnings["foto"] = photos.warnings
@@ -215,19 +215,26 @@ def cmd_sync(args: argparse.Namespace) -> int:
     if photos.stray and len(photos.fresh) < len(config.properties):
         # How many, never which: what a file is called is its owner's business.
         _say(f"foto: nel bucket ci sono {photos.stray} immagini che non portano il nome di una casa")
-    # The house rules, from the Word document kept beside that workbook: optional too.
-    rules = rules_state(
-        config,
-        url=os.environ.get("COSTS_R2_URL", "").strip() or None,
-        key_id=os.environ.get("COSTS_R2_ACCESS_KEY_ID", "").strip() or None,
-        secret=os.environ.get("COSTS_R2_SECRET_ACCESS_KEY", "").strip() or None,
-        load_previous=load_previous,
-    )
+    # The rules and videos share one directory listing, only for this run.
+    listing = cache(r2.entries)
+    rules = rules_state(config, listing=listing, **bucket)
     snapshot.rules = rules.rules
     if rules.warnings:
         report.warnings["regole"] = rules.warnings
     if rules.fresh:
         _say("regole: lette")
+    videos = videos_state(config, listing=listing, **bucket)
+    snapshot.videos = videos.videos
+    if videos.warnings:
+        report.warnings["video"] = videos.warnings
+    if videos.fresh:
+        titled = sum(bool(row["title"]) for row in videos.videos)
+        counts = ", ".join(
+            f"{prop.id} {sum(row['house'] == prop.id for row in videos.videos)}" for prop in config.properties
+        )
+        _notice(f"video: letti ({len(videos.videos)}), con titolo ({titled}), per casa ({counts})")
+    if family_layer.log:
+        _notice(f"calendario: scelte predefinite ({len(snapshot.groups)})")
     # The owner's alert: written by the workflow's own token (ALERTS_TOKEN), so that
     # GitHub notifies the owner; a token of the owner's would write as the owner.
     alert, alert_problem = alert_owner(

@@ -168,7 +168,6 @@ def _tags_by_class(script: str) -> dict[str, set[str]]:
 
 # One component drawn with two elements on purpose.
 SHARED_ON_PURPOSE = {
-    "bar": {"div", "i"},            # a stay in the calendar, and its sample in the legend
     "btn": {"a", "button"},         # a button, and a link that looks like one
     "sheet-body": {"div", "form"},  # the body of a sheet, whether it is a form or not
 }

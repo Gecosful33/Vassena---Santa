@@ -452,6 +452,44 @@ var CaseCalLogic = (function () {
     return short || who;
   }
 
+  /** Keep the order of the tabs and of each house's videos, even if its portal is offline. */
+  function videoGroups(props, videos) {
+    if (!Array.isArray(videos)) return [];
+    return props.map(function (prop) {
+      return { prop: prop, items: videos.filter(function (video) {
+        return video && video.house === prop.id && typeof video.title === "string" &&
+          typeof video.id === "string" && /^[A-Za-z0-9_-]{11}$/.test(video.id);
+      }).map(function (video, i) {
+        return { id: video.id, title: video.title.trim() || "Video " + (i + 1) };
+      }) };
+    }).filter(function (group) { return group.items.length; });
+  }
+
+  /** The fixed choices have the same colours at both houses. The names come
+   * from the encrypted diary. Neither the author nor other entries change them. */
+  function familyPalette(groups) {
+    function key(name) { return shortName(name.trim()).toLowerCase(); }
+    var names = [], keys = [];
+    groups.forEach(function (name) {
+      if (!name.trim() || keys.indexOf(key(name)) >= 0) return;
+      keys.push(key(name));
+      var label = shortName(name.trim());
+      names.push(label === label.toUpperCase() ? label[0] + label.slice(1).toLowerCase() : label);
+    });
+    var order = keys.slice().sort(), marks = badges(names);
+    var choices = names.map(function (label, i) {
+      return { label: label, mark: marks[i], tone: ["rose", "teal"][order.indexOf(keys[i])] || "slate" };
+    });
+    return {
+      choices: choices,
+      forName: function (name) {
+        return choices[keys.indexOf(key(name))] || {
+          label: "Altro", mark: shortName(name.trim()).charAt(0).toUpperCase(), tone: "slate"
+        };
+      }
+    };
+  }
+
   /**
    * The first day from `day` on whose night has neither guests nor a family period.
    * Falls back to `day` when the known data holds none.
@@ -856,7 +894,7 @@ var CaseCalLogic = (function () {
     prepare: prepare, photoUrls: photoUrls, badges: badges, covered: covered, dayInfo: dayInfo, nightStatus: nightStatus,
     upcomingGuests: upcomingGuests, monthsBetween: monthsBetween, monthWeeks: monthWeeks,
     weekSegments: weekSegments, clipToWeek: clipToWeek, cellPosition: cellPosition, clockMinutes: clockMinutes,
-    freshness: freshness, familyRuns: familyRuns, shortName: shortName,
+    freshness: freshness, familyRuns: familyRuns, shortName: shortName, familyPalette: familyPalette, videoGroups: videoGroups,
     validEntry: validEntry, entryRecord: entryRecord, foldEvents: foldEvents, entriesOf: entriesOf,
     entryStatus: entryStatus, checkEntry: checkEntry, entryId: entryId, MAX_NIGHTS: MAX_NIGHTS,
     firstOpenDay: firstOpenDay, draftPeriod: draftPeriod,

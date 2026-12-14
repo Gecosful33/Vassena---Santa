@@ -36,6 +36,11 @@ from datetime import datetime, timezone
 from casecal.demo import DEMO_PASSPHRASE, demo_snapshot
 from casecal.sync import publish
 snapshot = demo_snapshot(datetime.now(timezone.utc).replace(microsecond=0))
+snapshot.videos = [
+    {"house": "mare", "id": "TestVideo01", "title": "Cancello <esterno>"},
+    {"house": "lago", "id": "TestVideo02", "title": "Impianto " + "x" * 100},
+    {"house": "lago", "id": "TestVideo03", "title": ""},
+]
 snapshot.log = {"kind": "github", "api": "${API}", "repo": "owner/repo", "issue": 7,
                 "token": "${TOKEN}", "cursor": 1000, "since": "2026-01-01T00:00:00Z"}
 publish(snapshot, passphrase=DEMO_PASSPHRASE, site_id="casecal-demo", out_dir=sys.argv[1])
@@ -279,6 +284,22 @@ async function main() {
     }, label);
   }
   const houseShown = (page) => page.locator(".house h3").innerText();
+  async function checkVideos(page) {
+    assert.deepEqual(await page.locator(".views .seg span").allInnerTexts(),
+      ["Casa Mare", "Casa Lago", "P&L", "Regole", "Video"]);
+    await press(page, page.locator(".views label", { hasText: /^Video$/ }));
+    await page.waitForSelector(".videos");
+    assert.deepEqual(await page.locator(".video-house h3").allTextContents(), ["Casa Mare", "Casa Lago"]);
+    assert.deepEqual(await page.locator(".video-house .hint").allTextContents(), ["1 video", "2 video"]);
+    assert.equal(await page.locator(".videos iframe, .videos img, .videos esterno").count(), 0);
+    const links = page.locator(".video-house a");
+    assert.deepEqual(await links.allTextContents(), ["Cancello <esterno>", "Impianto " + "x".repeat(100), "Video 2"]);
+    assert.deepEqual(await links.evaluateAll((items) => items.map((a) => [a.href, a.target, a.rel])),
+      [1, 2, 3].map((n) => ["https://www.youtube.com/watch?v=TestVideo0" + n, "_blank", "noopener noreferrer"]));
+    assert.match(await links.last().getAttribute("aria-label"), /Video 2.*Casa Lago.*YouTube/);
+    await noSidewaysScroll(page, "video links");
+    await showHouse(page, "Casa Mare");
+  }
   /** The photo at the top of the house on show: what it is, whether it decoded, where it sits. */
   const housePhoto = (page) => page.locator(".house .house-photo img").evaluate((img) => {
     const box = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
@@ -439,8 +460,9 @@ async function main() {
 
   assert.ok((await page.locator(".month").count()) >= 2, "months rendered");
   assert.ok((await page.locator(".months .bar").count()) > 5, "stays drawn as bars");
-  assert.equal(await page.textContent(".hours p"), "Check-in dalle 15:00, check-out entro le 11:00");
-  assert.deepEqual(await page.locator(".keyart .cap").allTextContents(), ["15:00", "11:00"]);
+  assert.equal(await page.textContent(".key .hours"), "Check-in dalle 15:00 · Check-out entro le 11:00");
+  assert.deepEqual(await page.locator(".key .legend span").allTextContents(),
+    ["Libera", "Ospiti", "Bloccata", "Rossi", "Bianchi", "Da bloccare"]);
   await barsFollowTheHouseHours(page);
   const labels = await page.locator(".months .bar .txt").allTextContents();
   assert.ok(labels.some((text) => /ospiti/.test(text)), "guest counts written inside bars");
@@ -486,6 +508,14 @@ async function main() {
   assert.deepEqual(sorted(demoNames), ["Famiglia Bianchi", "Famiglia Rossi"]);
   assert.deepEqual(await page.locator(".people .entry-state strong").allTextContents(), ["Bloccata sul portale", "Bloccata sul portale"]);
   assert.ok((await page.locator(".months .bar.family.blocked").count()) >= 1, "a protected family period is drawn");
+  const toneOf = (selector) => colour(selector, "backgroundColor");
+  const teal = await toneOf(".key .teal"), rose = await toneOf(".key .rose");
+  assert.notEqual(teal, rose);
+  assert.equal(await toneOf(".key .booking"), await toneOf(".lane.p0 .bar.booking"));
+  assert.equal(await toneOf(".key .closed"), await toneOf(".lane.p0 .bar.closed"));
+  assert.equal(await toneOf('.family[data-stay="family:demo_blocked_1"]'), teal);
+  assert.equal(await toneOf('.family[data-stay="family:demo_shared_1"]'), rose);
+  assert.equal(await page.locator('.family[data-stay="family:demo_blocked_1"] .tag').first().textContent(), "R");
   const familyLabels = await page.locator(".months .bar.family .txt").allTextContents();
   assert.ok(familyLabels.some((text) => /Rossi/.test(text)), "family bars carry the name");
   // The nights the two families share are one bar with both names, touching the bars on either side.
@@ -495,6 +525,8 @@ async function main() {
   // nights fall across the end of a week the bar is two short pieces with the initials alone.
   const sharedTitles = await sharedBar.evaluateAll((bars) => bars.map((bar) => bar.title));
   assert.ok(sharedTitles.every((text) => /Rossi \+ Famiglia Bianchi/.test(text)), "with both names");
+  const sharedColour = await colour('.months .bar.family[data-stay*="+"]', "backgroundImage");
+  assert.ok(sharedColour.includes(teal) && sharedColour.includes(rose), "shared nights show both colours");
   assert.ok((await barsFollowTheHouseHours(page)).joins >= 2, "and its two edges were measured");
   assert.equal(await page.locator(".todo").count(), 0, "periods already blocked need no action");
   assert.match(await syncText(page), /Versione dimostrativa: le modifiche restano su questo dispositivo/);
@@ -580,6 +612,9 @@ async function main() {
   assert.deepEqual(await page.locator(".people .entry-state strong").allTextContents(), ["Da far bloccare al gestore"]);
   assert.match(await page.locator(".people .entry", { hasText: "con gli zii" }).innerText(), /ancora in vendita: /);
   assert.ok((await page.locator(".months .bar.family.pending").count()) >= 1, "an unprotected period is drawn differently");
+  assert.equal(await toneOf(".key .booking"), await toneOf(".lane.p1 .bar.booking"));
+  assert.equal(await colour(".bar.family.pending", "outlineStyle"), "dashed");
+  assert.equal(await colour(".bar.family.pending", "outlineColor"), rose);
   // The nights still to be blocked for the family: this house has some, and says which.
   const todo = await page.locator(".todo").innerText();
   // The request to the manager, ready for WhatsApp: the owner's own words, with whole periods as its dates.
@@ -748,6 +783,10 @@ async function main() {
       shade(".lane.p0 .bar.booking:not(.past)", "color")];
   });
   assert.deepEqual(darkColours, ["rgb(144, 133, 233)", "rgb(217, 89, 38)", "rgb(11, 11, 11)"]);
+  assert.notEqual(await toneOf(".key .teal"), await toneOf(".key .rose"));
+  assert.equal(await toneOf(".key .teal"), await toneOf('.family[data-stay="family:demo_blocked_1"]'));
+  assert.equal(await page.locator(".key .legend span").evaluateAll((items) =>
+    new Set(items.map((item) => item.getBoundingClientRect().top)).size), 2, "two rows for the legend on iPhone");
   await barsFollowTheHouseHours(page);
   await shot(page, "07-phone-dark");
   // Bars are narrower in landscape or after a resize: labels must be fitted again.
@@ -878,6 +917,8 @@ async function main() {
   assert.match(await carlaItem.innerText(), /arriva in treno/);
   assert.match(await carlaItem.innerText(), /Da far bloccare al gestore/);
   assert.equal(await page.locator('.months .bar.family[data-stay^="family:e_"]').count() >= 1, true, "the new period is drawn in the calendar");
+  assert.equal(await page.locator(".key .legend span", { hasText: "Altro" }).count(), 1);
+  assert.equal(await toneOf('.months .bar.family[data-stay^="family:e_"]'), await toneOf(".key .slate"));
   await barsFollowTheHouseHours(page);
   await noSidewaysScroll(page);
   await page.reload();
@@ -992,6 +1033,7 @@ async function main() {
   await unlock(phone.page, PASSWORD);
   await phone.page.waitForSelector('.people[data-sync="ready"]');
   await waitForNames(phone.page, demoNames);
+  await checkVideos(phone.page);
   const firstCall = github.calls[0];
   assert.equal(firstCall.method + " " + firstCall.path, "GET " + LOG_PATH);
   assert.match(firstCall.query, /since=2026-01-01T00%3A00%3A00Z/, "the page asks only for what is newer than the nightly build");
@@ -1009,6 +1051,7 @@ async function main() {
   const desk = await open({ viewport: { width: 1280, height: 900 }, colorScheme: "dark", deviceScaleFactor: SCALE }, logUrl, github);
   await unlock(desk.page, PASSWORD);
   await waitForNames(desk.page, [...demoNames, "Marco e Giulia"]);
+  await checkVideos(desk.page);
   assert.match(await desk.page.locator(".people .entry", { hasText: "Marco e Giulia" }).innerText(), /segnato da Marco[\s\S]*con il cane/);
 
   // It changes the period; the first device sees the change when its tab is looked at again.

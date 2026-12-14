@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
-from . import r2
+from . import lakealert, r2, videos
 from .alerts import needing_action, reconcile
 from .config import Config, PortalCredentials, PropertyConfig
 from .costs import CostSheet, CostsError, parse_workbook, sheets_from_payload
@@ -43,7 +43,6 @@ from .photos import FILE_ENDINGS, MAX_SOURCE_BYTES, Photo, PhotoError, photos_fr
 from .rules import FILE_ENDING as RULES_ENDING
 from .rules import MAX_SOURCE_BYTES as RULES_MAX_BYTES
 from .rules import Rules, RulesError, parse_document, rules_from_payload
-from . import lakealert
 from .model import PAYLOAD_VERSION
 from .site import SiteError, fetch_published_envelope, render_page, write_site
 from .status import StatusReport, collect_status
@@ -62,6 +61,7 @@ class PreviousPage:
     photos: dict[str, Photo] = field(default_factory=dict)
     status: dict[str, Any] | None = None  # the control panel, as last published
     rules: Rules | None = None  # the house rules, as last published
+    videos: list[dict[str, str]] = field(default_factory=list)
 
 
 PreviousLoader = Callable[[], PreviousPage]
@@ -198,6 +198,7 @@ def previous_from_site(
         photos=photos_from_payload(family.get("photos")),
         status=family.get("status") if isinstance(family.get("status"), dict) else None,
         rules=rules_from_payload(family.get("rules")),
+        videos=family["videos"] if isinstance(family.get("videos"), list) else [],
     )
 
 
@@ -508,6 +509,44 @@ def rules_state(
     except Exception as exc:  # noqa: BLE001 - the calendar comes first
         return kept(describe_error(exc))
     return RulesState(rules, [], fresh=True)
+
+
+@dataclass
+class VideosState:
+    videos: list[dict[str, str]]
+    warnings: list[str]
+    fresh: bool = False
+
+
+def videos_state(
+    config: Config,
+    *,
+    url: str | None,
+    key_id: str | None,
+    secret: str | None,
+    load_previous: PreviousLoader,
+    listing: Callable[[str, str, str], Sequence[r2.Entry]] | None = None,
+) -> VideosState:
+    """Read the optional private catalogue beside the workbook. Keep it through outages."""
+    if not any((url, key_id, secret)):
+        return VideosState([], [])
+    if not url or not key_id or not secret:
+        return VideosState(load_previous().videos, [])  # reported with the workbook
+    try:
+        where = r2.canonical(url, config.bucket)
+        files = (listing or r2.entries)(where, key_id, secret)
+        if not any(entry.name == videos.FILENAME for entry in files):
+            return VideosState([], [])
+        data = r2.fetch(r2.sibling(where, videos.FILENAME), key_id, secret, max_bytes=videos.MAX_BYTES)
+        rows = videos.parse_videos(data, {prop.id for prop in config.properties})
+        if any(not row["title"] for row in rows):
+            videos.fill_titles(rows, load_previous().videos)
+        return VideosState(rows, [], fresh=True)
+    except (r2.StorageError, videos.VideoError) as exc:
+        reason = str(exc)
+    except Exception as exc:  # noqa: BLE001 - a bad list must not block calendar updates
+        reason = describe_error(exc)
+    return VideosState(load_previous().videos, [f"elenco non letto ({reason}), resta quello già pubblicato"])
 
 
 def alert_owner(
