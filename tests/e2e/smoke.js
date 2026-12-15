@@ -626,7 +626,7 @@ async function main() {
     ["Chiedi il blocco su WhatsApp", "Aggiungi un periodo"]);
   assert.equal(await page.locator(".todo a").count(), 0);
   assert.match(ask.searchParams.get("text"),
-    /^Buongiorno,\nvorremmo bloccare i seguenti periodi per uso famiglia:\n\n(\* dal \d{1,2} [a-zà-ù]+ \d{4} al \d{1,2} [a-zà-ù]+ \d{4}\n)+\nDateci conferma di ricezione,\nGrazie$/);
+    /^Buongiorno,\nvorremmo bloccare i seguenti periodi per uso famiglia:\n\n\* Check-in \d{2}\/\d{2}\/\d{4} dalle 15:00 · Check-out \d{2}\/\d{2}\/\d{4} entro le 11:00\n\nDateci conferma di ricezione,\nGrazie$/);
   assert.match(todo, /Da far bloccare al gestore/);
   assert.match(todo, /Casa Lago\s+.+ → .+ · Famiglia Bianchi/);
   assert.ok(!todo.includes("Famiglia Rossi") && !todo.includes("Casa Mare"));

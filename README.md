@@ -457,8 +457,9 @@ per controllare.
 
 In «Chi usa la casa», accanto ad «Aggiungi un periodo», quando la casa ha periodi ancora
 da bloccare compaiono «Controlla sul portale» e «Chiedi il blocco su WhatsApp», che apre WhatsApp
-con la richiesta già scritta (i periodi di quella casa ancora da bloccare, dal giorno di
-arrivo a quello di partenza) e fa scegliere la chat o il gruppo a cui mandarla. La
+con la richiesta già scritta e fa scegliere la chat o il gruppo a cui mandarla.
+Ogni periodo compare una volta, con le date e gli orari degli ospiti della casa
+scelta (es. «Check-in 05/02/2027 dalle 15:00 · Check-out 07/02/2027 entro le 11:00»). La
 pagina non conosce numeri e non invia nulla da sé: il messaggio parte solo quando lo si
 invia da WhatsApp.
 

@@ -92,7 +92,7 @@
     short: dtf({ timeZone: "UTC", day: "numeric", month: "short" }),
     shortYear: dtf({ timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }),
     long: dtf({ timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }),
-    written: dtf({ timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }),
+    numeric: dtf({ timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" }),
     month: dtf({ timeZone: "UTC", month: "long", year: "numeric" }),
     monthName: dtf({ timeZone: "UTC", month: "long" }),
     monthShort: dtf({ timeZone: "UTC", month: "short" }),
@@ -986,7 +986,7 @@
       // page knows no number and sends nothing itself.
       el("a", {
         class: "btn whatsapp", "data-key": "ask:" + prop.id, target: "_blank", rel: "noopener noreferrer",
-        href: "https://wa.me/?text=" + encodeURIComponent(blockRequest(open)), text: "Chiedi il blocco su WhatsApp"
+        href: "https://wa.me/?text=" + encodeURIComponent(blockRequest(open, prop.hours)), text: "Chiedi il blocco su WhatsApp"
       }),
       typeof url === "string" && url.indexOf("https://") === 0
         ? el("a", { class: "btn portal", href: url, target: "_blank", rel: "noopener noreferrer", text: "Controlla sul portale di " + prop.label })
@@ -1034,10 +1034,11 @@
    * sends it to the manager's group: the words are the owner's own, the dates are whole
    * periods (the day of arrival and the day of leaving), each said once.
    */
-  function blockRequest(open) {
+  function blockRequest(open, hours) {
     var periods = [];
     open.forEach(function (item) {
-      var line = "* dal " + F.written.format(dateOf(item.entry.start)) + " al " + F.written.format(dateOf(item.entry.end));
+      var line = "* Check-in " + F.numeric.format(dateOf(item.entry.start)) + " dalle " + hours.checkIn +
+        " · Check-out " + F.numeric.format(dateOf(item.entry.end)) + " entro le " + hours.checkOut;
       if (periods.indexOf(line) < 0) periods.push(line);
     });
     return "Buongiorno,\nvorremmo bloccare i seguenti periodi per uso famiglia:\n\n" + periods.join("\n") +
