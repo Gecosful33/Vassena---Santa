@@ -26,6 +26,7 @@ import html
 import json
 import re
 import secrets
+import time
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Protocol, Sequence
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
@@ -56,11 +57,23 @@ def _temperature(raw: Any) -> float | None:
     return round(float(raw), 1) if -40 <= raw <= 60 else None
 
 
-def _ask(session: requests.Session, method: str, url: str, who: str, **kwargs: Any) -> requests.Response:
-    try:
-        return session.request(method, url, timeout=TIMEOUT_SECONDS, **kwargs)
-    except requests.RequestException as exc:
-        raise DeviceError(f"{who} non raggiungibile ({type(exc).__name__})") from None
+def _ask(
+    session: requests.Session, method: str, url: str, who: str, *, retry_read: bool = False, **kwargs: Any
+) -> requests.Response:
+    # Repeat only the failed read, with the same session. Never replay a login or a token exchange.
+    retry = retry_read and method == "GET"
+    while True:
+        try:
+            response = session.request(method, url, timeout=TIMEOUT_SECONDS, **kwargs)
+        except requests.RequestException as exc:
+            temporary = isinstance(exc, (requests.Timeout, requests.ConnectionError))
+            if not retry or not temporary or isinstance(exc, requests.exceptions.SSLError):
+                raise DeviceError(f"{who} non raggiungibile ({type(exc).__name__})") from None
+        else:
+            if not retry or response.status_code not in (408, 500, 502, 503, 504):
+                return response
+        retry = False
+        time.sleep(2)
 
 
 def _json(response: requests.Response, who: str, what: str) -> Any:
@@ -296,7 +309,7 @@ def read_vaillant(environ: Mapping[str, str], session: requests.Session | None =
     app = f"{VAILLANT_API}/end-user-app-api/v1"
 
     def get(url: str, what: str) -> Any:
-        return _json(_ask(session, "GET", url, _VAILLANT, headers=headers), _VAILLANT, what)
+        return _json(_ask(session, "GET", url, _VAILLANT, retry_read=True, headers=headers), _VAILLANT, what)
 
     homes = get(f"{app}/homes", "elenco delle case")
     if not isinstance(homes, list):
@@ -308,7 +321,12 @@ def read_vaillant(environ: Mapping[str, str], session: requests.Session | None =
         system_id = quote(str(home["systemId"]), safe="")
         name = str(home.get("homeName") or "")
         link = get(f"{app}/systems/{system_id}/meta-info/connection-status", "stato della connessione")
-        connected = link.get("connected") is True if isinstance(link, Mapping) else None
+        connected = link.get("connected") if isinstance(link, Mapping) else None
+        if not isinstance(connected, bool):
+            connected = None
+        if connected is False:
+            devices.append(Device(name=name, online=False))
+            continue
         control = get(f"{app}/systems/{system_id}/meta-info/control-identifier", "tipo di centralina")
         kind = control.get("controlIdentifier") if isinstance(control, Mapping) else None
         system = None

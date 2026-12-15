@@ -32,10 +32,26 @@ const TOKEN = "github_pat_E2E";
 /* The demo page again, but with the settings the nightly job writes when the family log is on. */
 const BUILD_LOG_PAGE = `
 import sys
-from datetime import datetime, timezone
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from casecal.demo import DEMO_PASSPHRASE, demo_snapshot
+from casecal.model import CLOSED, iso_utc
 from casecal.sync import publish
 snapshot = demo_snapshot(datetime.now(timezone.utc).replace(microsecond=0))
+lake = snapshot.properties[1]
+lake.check_in_time, lake.check_out_time = "16:30", "09:45"
+block = next(s for s in lake.stays if s.kind == CLOSED and s.start > snapshot.generated_at.date())
+lake.stays[lake.stays.index(block)] = replace(block, owners=True)
+pending = next(entry for entry in snapshot.entries if entry.prop == lake.id)
+snapshot.entries.append(replace(pending, id="demo_repeat", who=snapshot.groups[0]))
+if len(sys.argv) == 2:
+    snapshot.status["checked_at"] = iso_utc(snapshot.generated_at - timedelta(minutes=30))
+    snapshot.status["houses"]["mare"] = {
+        "wifi": {"state": "unknown"},
+        "climate": [{"app": "myVAILLANT", "label": "Riscaldamento", "state": "unknown",
+                     "last_reading": {"checked_at": iso_utc(snapshot.generated_at - timedelta(hours=2)),
+                                      "state": "on", "room": 16.4, "target": 10}}],
+    }
 snapshot.videos = [
     {"house": "mare", "id": "TestVideo01", "title": "Cancello <esterno>"},
     {"house": "lago", "id": "TestVideo02", "title": "Impianto " + "x" * 100},
@@ -102,7 +118,7 @@ function fakeGitHub() {
 async function main() {
   const server = await serve(siteDir);
   const url = `http://127.0.0.1:${server.address().port}/`;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: process.env.E2E_CHROMIUM_CHANNEL });
   const problems = [];
   const touchPages = new WeakSet();
   let apiFailuresExpected = false;
@@ -626,7 +642,7 @@ async function main() {
     ["Chiedi il blocco su WhatsApp", "Aggiungi un periodo"]);
   assert.equal(await page.locator(".todo a").count(), 0);
   assert.match(ask.searchParams.get("text"),
-    /^Buongiorno,\nvorremmo bloccare i seguenti periodi per uso famiglia:\n\n(\* dal \d{1,2} [a-zà-ù]+ \d{4} al \d{1,2} [a-zà-ù]+ \d{4}\n)+\nDateci conferma di ricezione,\nGrazie$/);
+    /^Buongiorno,\nvorremmo bloccare i seguenti periodi per uso famiglia:\n\n\* Check-in \d{2}\/\d{2}\/\d{4} dalle 15:00 · Check-out \d{2}\/\d{2}\/\d{4} entro le 11:00\n\nDateci conferma di ricezione,\nGrazie$/);
   assert.match(todo, /Da far bloccare al gestore/);
   assert.match(todo, /Casa Lago\s+.+ → .+ · Famiglia Bianchi/);
   assert.ok(!todo.includes("Famiglia Rossi") && !todo.includes("Casa Mare"));
@@ -1033,7 +1049,37 @@ async function main() {
   await unlock(phone.page, PASSWORD);
   await phone.page.waitForSelector('.people[data-sync="ready"]');
   await waitForNames(phone.page, demoNames);
+  const heating = phone.page.locator(".gauge", { hasText: "myVAILLANT" });
+  assert.equal(await heating.locator(".value").innerText(), "Dati non aggiornati");
+  assert.match(await heating.locator(".note").innerText(),
+    /Ultima lettura di (oggi|ieri) alle \d\d:\d\d · spento · antigelo · in casa 16,4° · impostato 10,0°/);
+  assert.equal(await phone.page.locator(".gauge", { hasText: "WiFi" }).locator(".value").innerText(), "Non rilevato");
+  // A new reading has been published while the tab was in the background.
+  const initialPage = await phone.page.locator("#casecal-data").textContent();
+  execFileSync("python3", ["-c", BUILD_LOG_PAGE, logDir, "recovered"], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
+  await comeBack(phone.page);
+  await heating.getByText("Acceso · riscaldamento").waitFor();
+  assert.match(await heating.locator(".note").innerText(), /In casa 19,5° · impostato 20,0°/);
+  assert.equal(await phone.page.locator("#casecal-data").textContent(), initialPage, "the calendar was not reloaded");
   await checkVideos(phone.page);
+  await showHouse(phone.page, "Casa Lago");
+  const owners = phone.page.locator(".people .entry", { hasText: "Proprietari · Krossbooking" });
+  assert.deepEqual(sorted(await owners.locator(".who").allTextContents()), sorted(demoNames));
+  assert.deepEqual(await owners.locator(".entry-state strong").allTextContents(), ["Bloccata sul portale", "Bloccata sul portale"]);
+  assert.equal(await owners.locator("button").count(), 0, "portal dates cannot be edited in the diary");
+  const ownerBar = phone.page.locator('.bar.family.blocked[data-stay^="family:portal:"]').first();
+  assert.match(await ownerBar.getAttribute("title"), /Famiglia Rossi \+ Famiglia Bianchi/);
+  const ownerDay = await ownerBar.getAttribute("data-from");
+  await press(phone.page, '.day[data-day="' + ownerDay + '"]');
+  assert.equal(await phone.page.locator("dialog .entry", { hasText: "Proprietari · Krossbooking" }).count(), 2);
+  await closeSheet(phone.page);
+  const lakeRequest = new URL(await phone.page.locator('.people .whatsapp').getAttribute("href"));
+  assert.match(lakeRequest.searchParams.get("text"), /Check-in [\d/]+ dalle 16:30 · Check-out [\d/]+ entro le 09:45/);
+  assert.equal(lakeRequest.searchParams.get("text").match(/Check-in/g).length, 1, "two notes, one open period");
+  assert.doesNotMatch(lakeRequest.searchParams.get("text"), /Rossi|Bianchi|Krossbooking|zii/);
+  assert.equal(github.comments.length, 0, "reading owner blocks never writes to the log");
+  await noSidewaysScroll(phone.page, "owner blocks");
+  await showHouse(phone.page, "Casa Mare");
   const firstCall = github.calls[0];
   assert.equal(firstCall.method + " " + firstCall.path, "GET " + LOG_PATH);
   assert.match(firstCall.query, /since=2026-01-01T00%3A00%3A00Z/, "the page asks only for what is newer than the nightly build");

@@ -288,7 +288,17 @@ accendere né spegnere nulla):
 Conviene creare nelle app un utente invitato, dedicato al calendario, invece di usare
 l'account principale. Airzone e Vaillant non pubblicano un'interfaccia per questo uso:
 il programma fa ciò che fa l'app, e un loro cambiamento può interrompere la lettura
-finché il codice non viene adeguato (il pannello mostra «Non rilevato»).
+finché il codice non viene adeguato.
+
+Se il servizio myVAILLANT tarda a rispondere o restituisce un errore temporaneo,
+il programma riprova una sola volta la lettura interrotta. Se mancano ancora i dati,
+il pannello mostra «Dati non aggiornati» con l'ultima lettura valida e il suo orario,
+per un massimo di 24 ore. Oltre questo limite o in assenza di letture precedenti
+mostra «Non rilevato». Un'unità dichiarata scollegata dal servizio resta
+«Non raggiungibile». Il WiFi si basa solo sulla lettura corrente.
+Anche una pagina lasciata aperta controlla se sono disponibili nuove letture
+quando torna in primo piano e, mentre è visibile, ogni 15 minuti al massimo.
+Legge la pagina cifrata già pubblicata senza avviare nuovi accessi alle app.
 
 Daikin ha un'interfaccia ufficiale, che richiede un'autorizzazione fatta una volta a mano:
 
@@ -416,9 +426,19 @@ Tre stati, con lo stesso nome ovunque:
   vendita: può essere prenotata in qualsiasi momento. Prima di organizzarsi vanno fatte
   bloccare le date.
 
-I nomi degli ospiti e le nazionalità non vengono mai letti dal portale: il programma
-estrae solo date, canale, numero di ospiti e colonne di importi. Gli importi delle
-singole prenotazioni non lasciano il job: nella pagina i conti sono per mese e per anno.
+Il programma conserva date, canale, numero di ospiti e l'eventuale indicazione di uso
+proprio. I nomi degli ospiti e le nazionalità restano fuori dal calendario e dai log.
+Gli importi delle singole prenotazioni restano nel job. Nella pagina i conti sono
+per mese e per anno.
+
+**Blocco per entrambi i proprietari.** A Santa il gestore usa «Proprietari con
+biancheria» (`own_use_label` in `properties.toml`). La dicitura nella griglia o
+su una prenotazione con le stesse date vale come blocco confermato, anche in
+presenza di importi. Le due scelte di `FAMILY_GROUPS` compaiono insieme sul calendario
+e in «Chi usa la casa». Se le scelte sono più o meno di due, compare «Proprietari».
+Le voci importate si aggiornano dal portale e non si scrivono nel registro di famiglia.
+Le annotazioni manuali già presenti restano modificabili. Il blocco è escluso dai
+prossimi ospiti e dalle richieste al gestore. Le statistiche restano quelle del portale.
 
 **Soggiorni propri registrati come prenotazioni.** Alcuni gestori inseriscono i
 soggiorni dei proprietari come prenotazioni a importo zero invece che come date
@@ -457,8 +477,9 @@ per controllare.
 
 In «Chi usa la casa», accanto ad «Aggiungi un periodo», quando la casa ha periodi ancora
 da bloccare compaiono «Controlla sul portale» e «Chiedi il blocco su WhatsApp», che apre WhatsApp
-con la richiesta già scritta (i periodi di quella casa ancora da bloccare, dal giorno di
-arrivo a quello di partenza) e fa scegliere la chat o il gruppo a cui mandarla. La
+con la richiesta già scritta e fa scegliere la chat o il gruppo a cui mandarla.
+Ogni periodo compare una volta, con le date e gli orari degli ospiti della casa
+scelta (es. «Check-in 05/02/2027 dalle 15:00 · Check-out 07/02/2027 entro le 11:00»). La
 pagina non conosce numeri e non invia nulla da sé: il messaggio parte solo quando lo si
 invia da WhatsApp.
 

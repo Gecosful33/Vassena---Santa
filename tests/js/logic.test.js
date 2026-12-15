@@ -89,6 +89,46 @@ test("the guests to come are the stays with guests that have not ended, soonest 
   assert.deepEqual([first.channel, first.guests], ["Airbnb", 4]); // what the portal says about them comes along
 });
 
+test("the two encrypted names share a confirmed owner block, outside the diary and the guest list", () => {
+  const p = house([
+    ["2026-12-29", "2026-12-31", "c"],
+    ["2026-12-31", "2027-01-03", "c", null, null, true],
+    ["2027-01-03", "2027-01-06", "b", "Diretta", 2],
+  ]);
+  const names = ["Anna", "Bruno"], diary = {};
+  const periods = L.withOwnerBlocks(diary, [p], names);
+  const entries = L.entriesOf(periods, p.id);
+  assert.deepEqual(diary, {});
+  assert.deepEqual(entries.map(entry => entry.who), names);
+  assert.ok(entries.every(entry => entry.portal && L.entryStatus(entry, p).state === "blocked"));
+  const runs = L.familyRuns(entries, p);
+  assert.equal(runs.length, 1);
+  assert.deepEqual(runs[0].entries, entries);
+  assert.equal(runs[0].state, "blocked");
+  assert.equal(L.dayInfo(p, day("2027-01-02")).state, "closed");
+  assert.equal(L.dayInfo(p, day("2027-01-03")).state, "booking");
+  assert.equal(L.upcomingGuests(p, day("2026-12-01")).length, 1);
+  assert.equal(L.firstOpenDay(p, day("2026-12-31"), periods), day("2027-01-06"));
+  assert.deepEqual(L.entriesOf(L.withOwnerBlocks({}, [p], [])).map(e => e.who), ["Proprietari"]);
+  assert.deepEqual(L.withOwnerBlocks({}, [house([["2026-12-31", "2027-01-03", "c"]])], names), {});
+});
+
+test("manual notes on the same nights stay editable and are not duplicated by owner blocks", () => {
+  const p = house([["2026-07-01", "2026-07-08", "c", null, null, true]]);
+  const a = { id: "manual_01", prop: p.id, who: "Anna", start: day("2026-07-01"), end: day("2026-07-08"), note: "test" };
+  const b = { id: "manual_02", prop: p.id, who: "Bruno", start: day("2026-07-03"), end: day("2026-07-05") };
+  const diary = { [a.id]: a, [b.id]: b };
+  const periods = L.withOwnerBlocks(diary, [p], ["Anna", "Bruno"]);
+  assert.equal(periods[a.id], a);
+  assert.equal(periods[b.id], b);
+  assert.equal(Object.keys(periods).length, 4);
+  for (let night = a.start; night < a.end; night++) {
+    const staying = L.entriesOf(periods).filter(e => e.start <= night && night < e.end);
+    assert.deepEqual(staying.map(e => e.who).sort(), ["Anna", "Bruno"]);
+  }
+  assert.deepEqual(L.withOwnerBlocks(diary, [house([])], ["Anna", "Bruno"]), diary);
+});
+
 test("night status follows back-to-back stays to the first free night", () => {
   const p = house([
     ["2026-08-01", "2026-08-07", "b"],
@@ -904,6 +944,25 @@ test("myVAILLANT shows frost protection only below an 11 °C setpoint", () => {
   assert.equal(displayed(10, "offline"), "offline");
   assert.equal(displayed(10, "off"), "off");
   assert.equal(displayed(10, "on", "Other"), "on");
+});
+
+test("a previous thermostat reading is visibly historical and expires with its original timestamp", () => {
+  const now = Date.parse("2026-11-25T10:00:00Z");
+  const row = { label: "Riscaldamento", app: "myVAILLANT", state: "unknown",
+    last_reading: { checked_at: "2026-11-25T08:00:00Z", state: "on", room: 16.4, target: 10 } };
+  const status = { checked_at: "2026-11-25T09:00:00Z", houses: { casa: { climate: [row] } } };
+  const read = (at = now) => L.panelOf(status, "casa", at).climate[0];
+  assert.equal(read().state, "unknown");
+  assert.equal(read().room, null);
+  assert.deepEqual(read().last, { at: Date.parse(row.last_reading.checked_at), state: "frost", room: 16.4, target: 10 });
+  assert.equal(read(now + 23 * 3600000).last, null);
+  row.state = "offline";
+  assert.equal(read().last, null);
+  row.state = "unknown";
+  row.last_reading.checked_at = "2026-11-25T09:30:00Z";
+  assert.equal(read().last, null);
+  row.last_reading.checked_at = "invalid";
+  assert.equal(read().last, null);
 });
 
 test("the rules omit the ownership aside across Word runs without changing the source", () => {

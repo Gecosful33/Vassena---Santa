@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+import requests
 
 from casecal import devices, lake, lakealert, status, sync
 from casecal.config import ClimateConfig, Config, ConfigError, LakeConfig, PropertyConfig, load_config
@@ -72,7 +73,10 @@ class Web:
 
     def request(self, method, url, **kwargs):
         self.asked.append((method, url, kwargs))
-        return self.answers.pop(0)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     def get(self, url, **kwargs):
         return self.request("GET", url, **kwargs)
@@ -166,6 +170,41 @@ def test_a_source_without_its_secrets_is_off_and_is_not_asked():
                             environ={k: v for k, v in SECRETS.items() if not k.startswith("VAILLANT")})
     assert report.off == ["vaillant"] and not report.warnings
     assert built["houses"]["santa"]["climate"][0]["state"] == "unknown"
+
+
+def test_vaillant_outages_keep_one_dated_reading_and_never_report_current_heat_or_wifi():
+    units = {"vaillant": [Device("Zona", True, True, HEAT, 18.2, 20.0)], "daikin": [], "airzone": []}
+    first, _ = collect(units)
+    down = {**units, "vaillant": DeviceError("myVAILLANT non raggiungibile (ReadTimeout)")}
+    previous = first
+    for hours in (1, 4, 24):
+        previous, report = collect(down, previous=previous, now=NOW + timedelta(hours=hours))
+        house = previous["houses"]["santa"]
+        row = house["climate"][0]
+        assert row["state"] == house["wifi"]["state"] == "unknown"
+        assert row["last_reading"] == {"checked_at": first["checked_at"], "state": "on", "room": 18.2, "target": 20.0}
+        assert "18.2" not in repr(report) and "Zona" not in repr(report)
+    expired, _ = collect(down, previous=previous, now=NOW + timedelta(hours=25))
+    assert "last_reading" not in expired["houses"]["santa"]["climate"][0]
+    restored, _ = collect({**units, "vaillant": [Device("Zona", True, False, HEAT, 16.8)]},
+                          previous=previous, now=NOW + timedelta(hours=25))
+    row = restored["houses"]["santa"]["climate"][0]
+    assert row["state"] == "off" and row["room"] == 16.8 and "last_reading" not in row
+
+
+def test_vaillant_history_is_never_used_for_an_offline_unit_a_different_zone_or_a_disabled_source():
+    units = {"vaillant": [Device("Zona", True, False, HEAT, 16.7)], "daikin": [], "airzone": []}
+    previous, _ = collect(units)
+    for devices_now, environ, state in [
+        ([Device("Zona", False)], SECRETS, "offline"),
+        ([], {}, "unknown"),
+    ]:
+        fresh, _ = collect({**units, "vaillant": devices_now}, previous=previous, environ=environ)
+        row = fresh["houses"]["santa"]["climate"][0]
+        assert row["state"] == state and "last_reading" not in row
+    previous["houses"]["santa"]["climate"][0]["label"] = "Altra zona"
+    fresh, _ = collect({**units, "vaillant": []}, previous=previous)
+    assert "last_reading" not in fresh["houses"]["santa"]["climate"][0]
 
 
 def test_the_lakes_history_is_carried_on_and_an_old_reading_is_not_a_level():
@@ -359,6 +398,40 @@ def test_vaillant_signs_in_as_the_app_does_and_reads_the_zones():
     assert devices.vaillant_devices("Casa", True, off)[0].on is False
     with pytest.raises(DeviceError, match="accesso rifiutato"):
         devices.read_vaillant({"VAILLANT_USER": "u", "VAILLANT_PASS": "p"}, Web(Answer(text=form), Answer(payload=challenge), Answer(200, text="no")))
+
+
+@pytest.mark.parametrize("failure", [Answer(504), Answer(503), requests.ReadTimeout("private address")])
+def test_vaillant_retries_the_failed_read_once_without_repeating_login(monkeypatch, failure):
+    logins, pauses = [], []
+    monkeypatch.setattr(devices, "vaillant_token", lambda env, session: logins.append(session) or "pass")
+    monkeypatch.setattr(devices.time, "sleep", pauses.append)
+    system = {"state": {"zones": [{"index": 0, "currentRoomTemperature": 17, "desiredRoomTemperatureSetpoint": 10}]},
+              "configuration": {"zones": [{"index": 0, "heating": {"operationModeHeating": "MANUAL"}}]}}
+    web = Web(failure, Answer(payload=[{"systemId": "id"}]), Answer(payload={"connected": True}),
+              Answer(payload={"controlIdentifier": "tli"}), Answer(payload=system))
+    assert devices.read_vaillant({}, web) == [Device("", True, True, HEAT, 17, 10)]
+    assert logins == [web] and pauses == [2]
+    assert len(web.asked) == 5 and web.asked[0] == web.asked[1] and web.asked[0][1].endswith("/homes")
+
+
+@pytest.mark.parametrize("failure, count", [
+    (Answer(401), 1), (Answer(403), 1), (Answer(429), 1), (Answer(504), 2), (requests.ReadTimeout("private address"), 2),
+])
+def test_vaillant_retries_are_bounded_and_only_for_temporary_failures(monkeypatch, failure, count):
+    monkeypatch.setattr(devices, "vaillant_token", lambda *_: "secret")
+    monkeypatch.setattr(devices.time, "sleep", lambda _: None)
+    web = Web(failure, failure)
+    with pytest.raises(DeviceError) as error:
+        devices.read_vaillant({}, web)
+    assert len(web.asked) == count
+    assert "private address" not in str(error.value) and "secret" not in str(error.value)
+
+
+def test_vaillant_distinguishes_a_missing_connection_flag_from_an_explicit_disconnect(monkeypatch):
+    monkeypatch.setattr(devices, "vaillant_token", lambda *_: "pass")
+    web = Web(Answer(payload=[{"systemId": "1"}, {"systemId": "2"}]), Answer(payload={"connected": False}),
+              Answer(payload={}), Answer(payload={"controlIdentifier": "unknown"}))
+    assert devices.read_vaillant({}, web) == [Device("", False), Device("", None)]
 
 
 def test_the_panel_is_set_in_the_configuration(tmp_path):

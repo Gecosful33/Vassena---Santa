@@ -81,6 +81,18 @@ def test_yearly_grids_join_into_stays_across_new_year():
     assert stays_from_grids(grids) == STAYS
 
 
+def test_a_grid_label_marks_only_its_stay_after_statistics_checks():
+    html = page(2026).replace('<td class="ab b">', '<td class="ab b" title="PROPRIETARI con biancheria">', 1)
+    html = html.replace('<td class="a">', '<td class="a"><span data-original-title="Proprietari con biancheria"></span>', 1)
+    grid = parse_year_grid(html, 2026, "7", own_use_label="Proprietari con biancheria")
+    cross_check(grid, parse_year_kpis(html, 2026, "7"))
+    stays = stays_from_grids([grid])
+    assert stays[0] == Stay(d("2026-05-30"), d("2026-06-02"), CLOSED, owners=True)
+    assert stays[1] == STAYS[1]
+    assert stays[2] == Stay(d("2026-07-01"), d("2026-08-01"), CLOSED, owners=True)
+    assert not any(stay.owners for stay in stays_from_grids([parse_year_grid(html, 2026, "7")]))
+
+
 def test_a_booking_running_past_the_data_needs_no_marker_on_that_side():
     cells = {d("2026-01-01"): "s", d("2026-01-02"): "d", d("2026-12-30"): "a", d("2026-12-31"): "s"}
     grid = parse_year_grid(stats_page(2026, cells=cells), 2026, "7")
@@ -327,6 +339,20 @@ def test_details_are_attached_to_the_matching_booking():
     assert unmatched == 0
     assert (detailed[0].channel, detailed[0].guests) == ("Airbnb", 4)
     assert detailed[1] == stays[1]  # blocks carry no details
+
+
+def test_an_owner_label_requires_the_same_dates_and_does_not_hide_competing_guests():
+    stay = Stay(d("2026-05-30"), d("2026-06-02"))
+    owner = Reservation(stay.start, stay.end, owners=True)
+    guest = Reservation(stay.start, stay.end, "Diretta", 2)
+
+    def match(rows, kind=BOOKING):
+        return attach_details([Stay(stay.start, stay.end, kind)], rows,
+                              covered_from=d("2026-01-01"), covered_to=d("2028-01-01"))
+
+    assert match([owner, guest]) == match([guest, owner]) == ([Stay(stay.start, stay.end, BOOKING, "Diretta", 2)], 0)
+    assert match([owner, owner], CLOSED) == ([Stay(stay.start, stay.end, CLOSED, owners=True)], 0)
+    assert match([Reservation(stay.start, d("2026-06-01"), owners=True)]) == ([stay], 2)
 
 
 def test_mismatches_are_counted_and_the_calendar_wins():

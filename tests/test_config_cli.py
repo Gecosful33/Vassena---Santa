@@ -54,6 +54,7 @@ def test_the_repository_configuration_is_valid():
     assert [(p.check_in, p.check_out) for p in config.properties] == [("15:00", "11:00")] * 2
     # Only the second house has its owners' stays entered as bookings that bill nothing.
     assert [p.unpaid_is_own_use for p in config.properties] == [False, True]
+    assert [p.own_use_label for p in config.properties] == ["Proprietari con biancheria", None]
     assert config.timezone == "Europe/Rome"
     assert config.properties[0].secret_names() == ("SANTA_KB_URL", "SANTA_KB_USER", "SANTA_KB_PASS")
 
@@ -90,6 +91,12 @@ HOUSE = '[[property]]\nid = "a"\nlabel = "A"\nenv = "A"\n'
 def test_house_hours_default_to_three_and_eleven(tmp_path):
     prop = load_config(write_config(tmp_path, HOUSE)).properties[0]
     assert (prop.check_in, prop.check_out) == ("15:00", "11:00")
+
+
+@pytest.mark.parametrize("value", ['"  "', 'true', '""', '"' + "a" * 81 + '"'])
+def test_invalid_owner_labels_are_rejected(tmp_path, value):
+    with pytest.raises(ConfigError, match="own_use_label"):
+        load_config(write_config(tmp_path, HOUSE + f"own_use_label = {value}\n"))
 
 
 def test_house_hours_can_be_set_for_all_houses_and_overridden_for_one(tmp_path):

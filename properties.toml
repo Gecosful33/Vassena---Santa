@@ -49,6 +49,8 @@ bucket = "vassenasanta"
 id = "santa"
 label = "Santa"
 env = "SANTA"      # secret: SANTA_KB_URL, SANTA_KB_USER, SANTA_KB_PASS
+# The manager uses this label for a confirmed stay by both owners.
+own_use_label = "Proprietari con biancheria"
 photo = "IMG_2835.jpeg"
 photo_focus = 48
 wifi = "TP-Link con SIM"
