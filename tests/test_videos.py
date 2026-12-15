@@ -78,7 +78,7 @@ def test_spreadsheet_order_is_preserved_and_duplicates_are_per_house():
     b"Casa;Titolo;Link\nmare;\xff;https://youtu.be/TestVideo01",
     b'Casa;Titolo;Link\nmare;"Accensione;https://youtu.be/TestVideo01',
     b"Titolo;Link\nAccensione;https://youtu.be/TestVideo01",
-    b" " * (videos.MAX_BYTES + 1),
+    pytest.param(b" " * (videos.MAX_BYTES + 1), id="oversized-catalogue"),
 ])
 def test_an_invalid_catalogue_is_rejected_as_a_whole_without_disclosing_it(data):
     with pytest.raises(videos.VideoError) as fault:

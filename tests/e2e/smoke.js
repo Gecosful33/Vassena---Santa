@@ -102,7 +102,7 @@ function fakeGitHub() {
 async function main() {
   const server = await serve(siteDir);
   const url = `http://127.0.0.1:${server.address().port}/`;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: process.env.E2E_CHROMIUM_CHANNEL });
   const problems = [];
   const touchPages = new WeakSet();
   let apiFailuresExpected = false;
