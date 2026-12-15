@@ -18,7 +18,7 @@ gave: never a name, a temperature or a state.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable, Mapping, Sequence
 
 from . import lake as lakes
@@ -93,6 +93,28 @@ def climate_entry(entry: ClimateConfig, devices: Sequence[Device] | None) -> dic
     return row
 
 
+def _last_vaillant_reading(
+    earlier: Mapping[str, Any], label: str, previous_time: datetime | None, now: datetime
+) -> dict[str, Any] | None:
+    """Keep one dated observation through outages, without advancing its timestamp."""
+    rows = earlier.get("climate")
+    if not isinstance(rows, list) or previous_time is None:
+        return None
+    for row in rows:
+        if not isinstance(row, Mapping) or row.get("app") != SOURCES["vaillant"].label or row.get("label") != label:
+            continue
+        if row.get("state") == UNKNOWN:
+            row = row.get("last_reading")
+            if not isinstance(row, Mapping):
+                return None
+            previous_time = checked_at(row)
+        if row.get("state") not in (ON, OFF) or previous_time is None or not now - timedelta(days=1) <= previous_time <= now:
+            return None
+        return {"checked_at": iso_utc(previous_time), "state": row["state"],
+                "room": row.get("room"), "target": row.get("target")}
+    return None
+
+
 def wifi_entry(label: str | None, readings: Sequence[Sequence[Device] | None]) -> dict[str, Any]:
     """Whether the house's WiFi is up, as far as its units can tell.
 
@@ -153,8 +175,8 @@ def collect_status(
 ) -> tuple[dict[str, Any] | None, StatusReport]:
     """Read every source the houses name and build the panel's part of the page.
 
-    ``previous`` is that part of the page currently online (the lake's history
-    is carried on from it). Returns ``None`` when no house has a panel.
+    ``previous`` supplies the lake history and the last confirmed thermostat
+    reading. Returns ``None`` when no house has a panel.
     """
     report = StatusReport()
     if not configured(config):
@@ -185,6 +207,7 @@ def collect_status(
         if not (prop.climate or prop.lake):
             continue
         house: dict[str, Any] = {}
+        earlier = before.get(prop.id) if isinstance(before.get(prop.id), Mapping) else {}
         if prop.climate:
             readings = [
                 None if by_source[entry.source] is None else _matching(by_source[entry.source], entry.only)
@@ -192,6 +215,11 @@ def collect_status(
             ]
             house["wifi"] = wifi_entry(prop.wifi, readings)
             house["climate"] = [climate_entry(entry, by_source[entry.source]) for entry in prop.climate]
+            for entry, row in zip(prop.climate, house["climate"]):
+                if entry.source == "vaillant" and row["state"] == UNKNOWN and entry.source not in report.off:
+                    last = _last_vaillant_reading(earlier, entry.label, checked_at(previous), now)
+                    if last:
+                        row["last_reading"] = last
         if prop.lake:
             reading = None
             try:
@@ -201,7 +229,6 @@ def collect_status(
                 report.warnings.append(f"lago: livello non letto ({exc})")  # written to be public
             except Exception as exc:  # noqa: BLE001 - the calendar comes first
                 report.warnings.append(f"lago: livello non letto ({type(exc).__name__})")
-            earlier = before.get(prop.id) if isinstance(before.get(prop.id), Mapping) else {}
             house["lake"] = lake_entry(prop.lake, reading, earlier.get("lake"), now)
         houses[prop.id] = house
     return {"checked_at": iso_utc(now), "houses": houses}, report

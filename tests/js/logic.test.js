@@ -946,6 +946,25 @@ test("myVAILLANT shows frost protection only below an 11 °C setpoint", () => {
   assert.equal(displayed(10, "on", "Other"), "on");
 });
 
+test("a previous thermostat reading is visibly historical and expires with its original timestamp", () => {
+  const now = Date.parse("2026-11-25T10:00:00Z");
+  const row = { label: "Riscaldamento", app: "myVAILLANT", state: "unknown",
+    last_reading: { checked_at: "2026-11-25T08:00:00Z", state: "on", room: 16.4, target: 10 } };
+  const status = { checked_at: "2026-11-25T09:00:00Z", houses: { casa: { climate: [row] } } };
+  const read = (at = now) => L.panelOf(status, "casa", at).climate[0];
+  assert.equal(read().state, "unknown");
+  assert.equal(read().room, null);
+  assert.deepEqual(read().last, { at: Date.parse(row.last_reading.checked_at), state: "frost", room: 16.4, target: 10 });
+  assert.equal(read(now + 23 * 3600000).last, null);
+  row.state = "offline";
+  assert.equal(read().last, null);
+  row.state = "unknown";
+  row.last_reading.checked_at = "2026-11-25T09:30:00Z";
+  assert.equal(read().last, null);
+  row.last_reading.checked_at = "invalid";
+  assert.equal(read().last, null);
+});
+
 test("the rules omit the ownership aside across Word runs without changing the source", () => {
   const runs = [
     { t: "Le famiglie — lato ", i: true }, { t: "Rossi", b: true }, { t: " e lato " },

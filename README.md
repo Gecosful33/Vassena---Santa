@@ -288,7 +288,17 @@ accendere né spegnere nulla):
 Conviene creare nelle app un utente invitato, dedicato al calendario, invece di usare
 l'account principale. Airzone e Vaillant non pubblicano un'interfaccia per questo uso:
 il programma fa ciò che fa l'app, e un loro cambiamento può interrompere la lettura
-finché il codice non viene adeguato (il pannello mostra «Non rilevato»).
+finché il codice non viene adeguato.
+
+Se il servizio myVAILLANT tarda a rispondere o restituisce un errore temporaneo,
+il programma riprova una sola volta la lettura interrotta. Se mancano ancora i dati,
+il pannello mostra «Dati non aggiornati» con l'ultima lettura valida e il suo orario,
+per un massimo di 24 ore. Oltre questo limite o in assenza di letture precedenti
+mostra «Non rilevato». Un'unità dichiarata scollegata dal servizio resta
+«Non raggiungibile». Il WiFi si basa solo sulla lettura corrente.
+Anche una pagina lasciata aperta controlla se sono disponibili nuove letture
+quando torna in primo piano e, mentre è visibile, ogni 15 minuti al massimo.
+Legge la pagina cifrata già pubblicata senza avviare nuovi accessi alle app.
 
 Daikin ha un'interfaccia ufficiale, che richiede un'autorizzazione fatta una volta a mano:
 

@@ -22,7 +22,7 @@
       // `house` is the house on show: the page deals with one at a time.
       // `extra` is the view on show instead of a house (P&L, rules or videos).
       family: null, owner: null, props: [], today: 0, house: null, year: null, extra: null, pnlYear: null,
-      videoGroups: [],
+      videoGroups: [], nextPanelCheck: 0,
       showPast: false, allGuests: {}, remembered: false,
       // The family's own entries: the current map, where changes are written (null =
       // read-only page), how far the log has been read, and the key that opens it.
@@ -528,7 +528,7 @@
   /** Whether the page can ask for an update: only where the log is GitHub's (not the demo's). */
   function canUpdate() { return !!(state && state.store && state.store.kind === "github" && state.familyKey); }
 
-  /** When the build of the page now published was made (ms), or null if it cannot be told. */
+  /** Calendar build time and panel from the same encrypted page. Each has its own timestamp. */
   function publishedBuild(key) {
     return fetch("./?" + UPDATE_PROBE + "=" + Date.now(), { cache: "no-store" }).then(function (response) {
       if (!response.ok) return null;
@@ -539,7 +539,8 @@
       if (!node) return null;
       return C.unlock(JSON.parse(node.textContent), key).then(function (opened) {
         // A page this key cannot open was built under a new password: reloading asks for it.
-        return opened ? Date.parse(opened.family.generated_at) : Infinity;
+        return opened ? { generatedAt: Date.parse(opened.family.generated_at), status: opened.family.status }
+          : { generatedAt: Infinity };
       });
     }).catch(function () { return null; });
   }
@@ -558,7 +559,7 @@
     checking = publishedBuild(session.familyKey).then(function (built) {
       checking = null;
       if (state !== session || updating.phase !== "waiting") return;
-      if (built !== null && built > Date.parse(request.after)) {
+      if (built !== null && built.generatedAt > Date.parse(request.after)) {
         rememberUpdate(null);
         location.reload();
       } else if (Date.now() - request.asked > UPDATE_WAIT) {
@@ -641,12 +642,33 @@
     return null;
   }
 
+  // An open tab can outlive a cloud outage. Pick up newer panel readings without
+  // reloading the calendar, touching the diary or asking the device to do anything.
+  var PANEL_POLL = 15 * 60 * 1000;
+  function refreshPanel() {
+    var session = state, now = Date.now();
+    if (document.hidden || !session.family || !session.family.status || !session.familyKey ||
+        location.protocol === "file:" || (session.family.demo && !canUpdate()) ||
+        updating.phase === "waiting" || updating.phase === "asking" || now < session.nextPanelCheck) return;
+    session.nextPanelCheck = now + PANEL_POLL;
+    publishedBuild(session.familyKey).then(function (built) {
+      if (state !== session) return;
+      if (built && built.status && Date.parse(built.status.checked_at) > Date.parse(session.family.status.checked_at)) {
+        session.family.status = built.status;
+      }
+      // Re-evaluate the age of the last reading even while the network is down.
+      var current = root.querySelector(".panel"), panel = current && controlPanel();
+      if (panel) current.replaceWith(panel);
+    });
+  }
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) return;
     refreshEntries();
+    refreshPanel();
     checkUpdate(); // back on the page: no need to wait for the next check
   });
   setInterval(function () { if (!document.hidden) refreshEntries(); }, 90000);
+  setInterval(refreshPanel, PANEL_POLL);
 
   /* A sheet is a modal dialog laid over the page; it lives outside the redrawn area.
    * The page may be redrawn while a sheet is open, so what opened it is remembered
@@ -1204,7 +1226,14 @@
 
   function climateGauge(row) {
     var value = "Non rilevato", tone = "unknown", note = "L'app non ha risposto all'ultima lettura.";
-    if (row.state === "offline") {
+    if (row.last) {
+      value = "Dati non aggiornati"; tone = "warn";
+      var last = row.last;
+      note = "Ultima lettura " + stamp(last.at, true) + " · " +
+        (last.state === "frost" ? "spento · antigelo" : last.state === "on" ? "acceso" : "spento");
+      if (last.room !== null) note += " · in casa " + degrees(last.room);
+      if (last.target !== null) note += " · impostato " + degrees(last.target);
+    } else if (row.state === "offline") {
       value = "Non raggiungibile"; tone = "bad"; note = "L'unità non è collegata al suo servizio.";
     } else if (row.state === "off") {
       value = "Spento"; tone = "idle"; note = row.room !== null ? "In casa " + degrees(row.room) : null;

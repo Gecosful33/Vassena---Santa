@@ -879,6 +879,11 @@ var CaseCalLogic = (function () {
     function text(value) { return typeof value === "string" && value.trim() ? value.trim().slice(0, 60) : null; }
     function number(value) { return typeof value === "number" && isFinite(value) ? value : null; }
     function among(value, allowed) { return allowed.indexOf(value) >= 0 ? value : null; }
+    function climateState(reading, app) {
+      var state = among(reading.state, ["on", "off", "offline"]) || "unknown";
+      var target = number(reading.target);
+      return state === "on" && app === "myVAILLANT" && target !== null && target < 11 ? "frost" : state;
+    }
     var panel = {
       checkedAt: isFinite(checked) ? checked : null,
       stale: !isFinite(checked) || nowMs - checked > PANEL_STALE_MS,
@@ -889,14 +894,18 @@ var CaseCalLogic = (function () {
     }
     (Array.isArray(held.climate) ? held.climate : []).slice(0, 6).forEach(function (row) {
       if (!row || typeof row !== "object" || !text(row.label)) return;
-      var target = number(row.target);
-      var state = among(row.state, ["on", "off", "offline"]) || "unknown";
-      if (state === "on" && row.app === "myVAILLANT" && target !== null && target < 11) state = "frost";
+      var state = climateState(row, row.app), last = null, previous = row.last_reading;
+      if (state === "unknown" && row.app === "myVAILLANT" && previous && among(previous.state, ["on", "off"])) {
+        var at = Date.parse(previous.checked_at);
+        if (at <= checked && at <= nowMs && nowMs - at <= DAY_MS) {
+          last = { at: at, state: climateState(previous, row.app), room: number(previous.room), target: number(previous.target) };
+        }
+      }
       panel.climate.push({
         label: text(row.label), app: text(row.app),
-        state: state,
+        state: state, last: last,
         mode: among(row.mode, ["heat", "cool", "auto", "dry", "fan"]),
-        units: number(row.units), running: number(row.running), room: number(row.room), target: target
+        units: number(row.units), running: number(row.running), room: number(row.room), target: number(row.target)
       });
     });
     var lake = held.lake;
