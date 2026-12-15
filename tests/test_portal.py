@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
@@ -5,8 +6,10 @@ import pytest
 import requests
 
 from casecal import portal
+from casecal.alerts import needing_action
 from casecal.config import PortalCredentials, PropertyConfig
 from casecal.errors import LayoutError, LoginError, PortalError, TransportError
+from casecal.family import BLOCKED, FamilyEntry, entry_status
 from casecal.model import BOOKING, CLOSED, Reservation, Stay
 from casecal.portal import PortalClient, choose_unit, fetch_property, portal_base, read_property
 from casecal.parse import Unit, own_use_as_closed
@@ -250,6 +253,37 @@ def test_losing_the_reservation_details_does_not_lose_the_calendar():
 
 
 OWN_USE = PropertyConfig(id="santa", label="Santa", env="SANTA", unpaid_is_own_use=True)
+LABELLED = replace(PROP, own_use_label="Proprietari con biancheria")
+
+
+@pytest.mark.parametrize("column, label", [
+    ("Nome", "  PROPRIETARI&nbsp;con  <b>Biancheria</b> "),
+    ("Canale", "Proprietari con biancheria"),
+    ("", '<i title="Proprietari - con biancheria"></i>'),
+])
+def test_a_labelled_booking_is_a_confirmed_owner_block_only_at_the_configured_house(column, label):
+    row = ["Casa Demo", "Privato", "Diretta", "2", "31/12/2026", "03/01/2027", eur("95.50"), eur("0"), ""]
+    row[HEADERS.index(column)] = label
+    html = reservations_page(date(2026, 1, 1), date(2027, 12, 31), HEADERS, [
+        ["Casa Demo", "Proprietari senza biancheria", "Diretta", "2", "30/05/2026", "02/06/2026", eur("0"), eur("0"), ""],
+        row,
+    ])
+
+    def read(prop):
+        session = FakeSession(routes({("GET", "/demo/reservations"): html}))
+        return read_property(logged_in(session), prop, None, [2026, 2027], NOW)
+
+    original, house = read(PROP), read(LABELLED)
+    assert original.stays[-1].kind == BOOKING
+    assert not house.warnings
+    assert house.stays[0].kind == BOOKING and not house.stays[1].owners
+    assert house.stays[-1] == Stay(date(2026, 12, 31), date(2027, 1, 3), CLOSED, owners=True)
+    assert house.owner_dict() == original.owner_dict()
+    assert "Privato" not in repr(house.family_dict()) and "biancheria" not in repr(house.family_dict()).lower()
+    assert Stay.from_row(house.stays[-1].to_row()) == house.stays[-1]
+    family = FamilyEntry("entry_123", house.id, date(2026, 12, 31), date(2027, 1, 3), "Demo")
+    assert entry_status(family, house) == BLOCKED
+    assert not needing_action([family], {house.id: house}, NOW.date())
 
 
 def unpaid_second_booking(params):

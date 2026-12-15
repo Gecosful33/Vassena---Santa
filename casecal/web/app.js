@@ -26,7 +26,7 @@
       showPast: false, allGuests: {}, remembered: false,
       // The family's own entries: the current map, where changes are written (null =
       // read-only page), how far the log has been read, and the key that opens it.
-      entries: {}, store: null, cursor: 0, familyKey: null,
+      entries: {}, periods: {}, store: null, cursor: 0, familyKey: null,
       sync: { phase: "off", code: null },
       groups: [], // the families the entry form offers as fixed choices (empty: free text)
       palette: null
@@ -710,12 +710,13 @@
   function entryItem(entry, prop) {
     return el("li", { class: "entry" },
       el("div", { class: "entry-who" }, el("strong", { class: "who " + state.palette.forName(entry.who).tone, text: entry.who }),
-        entry.by ? el("span", { class: "sub", text: "segnato da " + entry.by }) : null),
+        entry.portal ? el("span", { class: "sub", text: "Proprietari · Krossbooking" })
+          : entry.by ? el("span", { class: "sub", text: "segnato da " + entry.by }) : null),
       el("div", { class: "entry-dates", text: dayLabel(entry.start) + " → " + dayLabel(entry.end) +
         " · " + nights(entry.end - entry.start) }),
       entry.note ? el("div", { class: "entry-note", text: entry.note }) : null,
       entryStateLine(L.entryStatus(entry, prop)),
-      state.store ? el("button", {
+      state.store && !entry.portal ? el("button", {
         class: "btn", type: "button", "data-key": "entry:" + entry.id, text: "Modifica",
         onclick: function () { entrySheet(entry, null); }
       }) : null);
@@ -823,7 +824,7 @@
       var asked = candidate(), prop = houseById(asked.prop);
       if (!prop || isNaN(asked.start) || isNaN(asked.end)) return;
       // The name is checked on saving, not while the dates are being chosen.
-      var check = L.checkEntry(Object.assign({}, asked, { who: asked.who.trim() || "-" }), state.props, state.entries);
+      var check = L.checkEntry(Object.assign({}, asked, { who: asked.who.trim() || "-" }), state.props, state.periods);
       if (!check.ok) {
         append(preview, [icon("critical"), el("span", { text: explain(check) })]);
         return;
@@ -885,7 +886,7 @@
       event.preventDefault();
       showError(error, "");
       var asked = candidate();
-      var check = L.checkEntry(asked, state.props, state.entries);
+      var check = L.checkEntry(asked, state.props, state.periods);
       if (!check.ok) { showError(error, explain(check)); return; }
       var author = me.value.trim();
       if (!author) { showError(error, "Scrivi il tuo nome: serve agli altri per sapere chi ha segnato il periodo."); me.focus(); return; }
@@ -927,7 +928,7 @@
   function daySheet(day, props) {
     var body = el("div", { class: "sheet-body" }, props.map(function (prop) {
       var words = describe(prop, day), info = L.dayInfo(prop, day);
-      var touching = L.entriesOf(state.entries, prop.id).filter(function (entry) {
+      var touching = L.entriesOf(state.periods, prop.id).filter(function (entry) {
         return entry.start <= day && day <= entry.end;
       });
       // Also on a night another family already has: the house can be shared.
@@ -940,7 +941,7 @@
         canAdd ? el("button", {
           class: "btn", type: "button",
           text: info.state === "closed" ? "Segna chi la usa" : "Segna un periodo da questo giorno",
-          onclick: function () { entrySheet(null, L.draftPeriod(prop, day, state.entries)); }
+          onclick: function () { entrySheet(null, L.draftPeriod(prop, day, state.periods)); }
         }) : null);
     }));
     openSheet(F.long.format(dateOf(day)), body);
@@ -998,7 +999,7 @@
     var props = visible(); // also a house whose portal could not be read: its notes are still there
     if (!props.length) return null;
     var groups = props.map(function (prop) {
-      return { prop: prop, entries: L.entriesOf(state.entries, prop.id).filter(function (entry) { return entry.end > state.today; }) };
+      return { prop: prop, entries: L.entriesOf(state.periods, prop.id).filter(function (entry) { return entry.end > state.today; }) };
     });
     var any = groups.some(function (group) { return group.entries.length; });
     if (!state.store && !any) return null; // a read-only page with nothing to show
@@ -1010,7 +1011,7 @@
           state.store ? el("button", {
             class: "btn primary", type: "button", "data-key": "family-add", text: "Aggiungi un periodo",
             onclick: function () {
-              entrySheet(null, L.draftPeriod(first, L.firstOpenDay(first, state.today, state.entries), state.entries));
+              entrySheet(null, L.draftPeriod(first, L.firstOpenDay(first, state.today, state.periods), state.periods));
             }
           }) : null)),
       el("p", { class: "hint", text: "Per riservare la casa, chiedi al gestore di bloccare le date." }),
@@ -1390,7 +1391,7 @@
 
   /** Who in the family has the house on the night of `day`, in words; "" if nobody. */
   function familyWords(prop, day) {
-    return L.entriesOf(state.entries, prop.id).filter(function (entry) {
+    return L.entriesOf(state.periods, prop.id).filter(function (entry) {
       return entry.start <= day && day < entry.end;
     }).map(function (entry) {
       var kind = L.entryStatus(entry, prop).state;
@@ -1562,7 +1563,7 @@
       : L.dayOf(today.y, today.m, 1);
     var runs = {};
     props.forEach(function (prop) {
-      runs[prop.id] = L.familyRuns(L.entriesOf(state.entries, prop.id), prop).filter(function (run) {
+      runs[prop.id] = L.familyRuns(L.entriesOf(state.periods, prop.id), prop).filter(function (run) {
         return run.to > from && run.from < to;
       });
     });
@@ -2016,6 +2017,7 @@
 
   function render(focusKey) {
     var scroll = window.scrollY;
+    state.periods = L.withOwnerBlocks(state.entries, state.props, state.groups);
     hideTip();
     clear(root);
     if (state.extra === PNL && !pnlSheets().length) state.extra = null;

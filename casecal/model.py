@@ -79,10 +79,13 @@ class Stay:
     kind: str = BOOKING
     channel: str | None = None
     guests: int | None = None
+    owners: bool = False  # a confirmed joint block identified by the portal's label
 
     def __post_init__(self) -> None:
         if self.kind not in _KIND_TO_CODE:
             raise DataError(f"unknown stay kind {self.kind!r}")
+        if self.owners and self.kind != CLOSED:
+            raise DataError("only closed dates can be an owner block")
         if not self.end > self.start:
             raise DataError("a stay must end after it starts")
 
@@ -92,8 +95,10 @@ class Stay:
 
     def to_row(self) -> list[Any]:
         row: list[Any] = [self.start.isoformat(), self.end.isoformat(), _KIND_TO_CODE[self.kind]]
-        if self.channel is not None or self.guests is not None:
+        if self.channel is not None or self.guests is not None or self.owners:
             row += [self.channel, self.guests]
+        if self.owners:
+            row.append(True)
         return row
 
     @classmethod
@@ -102,7 +107,8 @@ class Stay:
         if code not in _CODE_TO_KIND:
             raise DataError(f"unknown stay code {code!r}")
         channel, guests = (row[3], row[4]) if len(row) >= 5 else (None, None)
-        return cls(date.fromisoformat(start), date.fromisoformat(end), _CODE_TO_KIND[code], channel, guests)
+        owners = len(row) > 5 and row[5] is True
+        return cls(date.fromisoformat(start), date.fromisoformat(end), _CODE_TO_KIND[code], channel, guests, owners)
 
 
 def stays_from_nights(nights: Mapping[date, str], breaks: Iterable[date] = ()) -> list[Stay]:
@@ -214,11 +220,9 @@ class YearTotal:
 class Reservation:
     """One booking with its amounts, as listed by the portal.
 
-    Deliberately has no guest name, nationality or contact: those columns are
-    never read. A booking is read for two things only: the channel and the
-    number of guests of its stay, and whether it bills anything at all (the
-    owners' own stays do not). It is never published: the page carries no
-    amount of a single booking.
+    Guest names, nationalities and contacts never leave the parser. A match
+    with the manager's owner label is stored as a flag only. The page carries
+    no amount of a single booking.
     """
 
     check_in: date
@@ -226,6 +230,7 @@ class Reservation:
     channel: str | None = None
     guests: int | None = None
     values: tuple[Decimal | None, ...] = ()
+    owners: bool = False
 
     def __post_init__(self) -> None:
         if not self.check_out > self.check_in:

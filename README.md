@@ -416,9 +416,19 @@ Tre stati, con lo stesso nome ovunque:
   vendita: può essere prenotata in qualsiasi momento. Prima di organizzarsi vanno fatte
   bloccare le date.
 
-I nomi degli ospiti e le nazionalità non vengono mai letti dal portale: il programma
-estrae solo date, canale, numero di ospiti e colonne di importi. Gli importi delle
-singole prenotazioni non lasciano il job: nella pagina i conti sono per mese e per anno.
+Il programma conserva date, canale, numero di ospiti e l'eventuale indicazione di uso
+proprio. I nomi degli ospiti e le nazionalità restano fuori dal calendario e dai log.
+Gli importi delle singole prenotazioni restano nel job. Nella pagina i conti sono
+per mese e per anno.
+
+**Blocco per entrambi i proprietari.** A Santa il gestore usa «Proprietari con
+biancheria» (`own_use_label` in `properties.toml`). La dicitura nella griglia o
+su una prenotazione con le stesse date vale come blocco confermato, anche in
+presenza di importi. Le due scelte di `FAMILY_GROUPS` compaiono insieme sul calendario
+e in «Chi usa la casa». Se le scelte sono più o meno di due, compare «Proprietari».
+Le voci importate si aggiornano dal portale e non si scrivono nel registro di famiglia.
+Le annotazioni manuali già presenti restano modificabili. Il blocco è escluso dai
+prossimi ospiti e dalle richieste al gestore. Le statistiche restano quelle del portale.
 
 **Soggiorni propri registrati come prenotazioni.** Alcuni gestori inseriscono i
 soggiorni dei proprietari come prenotazioni a importo zero invece che come date

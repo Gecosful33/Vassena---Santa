@@ -84,6 +84,7 @@ var CaseCalLogic = (function () {
     var stays = raw.stays.map(function (row) {
       return { start: dayFromYmd(row[0]), end: dayFromYmd(row[1]),
                kind: row[2] === "c" ? "closed" : "booking",
+               owners: row[2] === "c" && row[5] === true,
                channel: row.length > 3 ? row[3] : null,
                guests: row.length > 4 ? row[4] : null };
     });
@@ -352,6 +353,39 @@ var CaseCalLogic = (function () {
     return Object.keys(entries).map(function (id) { return entries[id]; })
       .filter(function (entry) { return !propId || entry.prop === propId; })
       .sort(function (a, b) { return a.start - b.start || (a.id < b.id ? -1 : 1); });
+  }
+
+  /**
+   * Combine the diary with owner blocks for display only. Both owners are the two
+   * encrypted choices. If that setting changes, avoid guessing who the owners are.
+   * A manual period keeps its notes and editing controls, even on overlapping dates.
+   */
+  function withOwnerBlocks(entries, props, groups) {
+    var periods = Object.assign({}, entries);
+    var owners = groups.length === 2 ? groups : ["Proprietari"];
+    props.forEach(function (prop) {
+      var manual = entriesOf(entries, prop.id);
+      prop.stays.forEach(function (stay) {
+        if (!stay.owners) return;
+        owners.forEach(function (who, index) {
+          var start = stay.start;
+          function addUntil(end) {
+            if (start >= end) return;
+            // Colons keep these display IDs outside the diary's ID space.
+            var id = "portal:" + prop.id + ":" + start + ":" + index;
+            periods[id] = { id: id, prop: prop.id, start: start, end: end, who: who, portal: true };
+          }
+          manual.forEach(function (entry) {
+            if (entry.end <= start || entry.start >= stay.end ||
+                shortName(entry.who).toLowerCase() !== shortName(who).toLowerCase()) return;
+            addUntil(entry.start);
+            start = entry.end;
+          });
+          addUntil(stay.end);
+        });
+      });
+    });
+    return periods;
   }
 
   /**
@@ -895,7 +929,7 @@ var CaseCalLogic = (function () {
     upcomingGuests: upcomingGuests, monthsBetween: monthsBetween, monthWeeks: monthWeeks,
     weekSegments: weekSegments, clipToWeek: clipToWeek, cellPosition: cellPosition, clockMinutes: clockMinutes,
     freshness: freshness, familyRuns: familyRuns, shortName: shortName, familyPalette: familyPalette, videoGroups: videoGroups,
-    validEntry: validEntry, entryRecord: entryRecord, foldEvents: foldEvents, entriesOf: entriesOf,
+    validEntry: validEntry, entryRecord: entryRecord, foldEvents: foldEvents, entriesOf: entriesOf, withOwnerBlocks: withOwnerBlocks,
     entryStatus: entryStatus, checkEntry: checkEntry, entryId: entryId, MAX_NIGHTS: MAX_NIGHTS,
     firstOpenDay: firstOpenDay, draftPeriod: draftPeriod,
     kpiYears: kpiYears, yearRows: yearRows, columnTotals: columnTotals, houseYear: houseYear, combine: combine,

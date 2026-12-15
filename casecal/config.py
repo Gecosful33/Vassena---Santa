@@ -78,6 +78,8 @@ class PropertyConfig:
     # A booking the portal lists with every amount at zero is the owners' own stay,
     # entered by the manager: it is shown as blocked dates, not as guests.
     unpaid_is_own_use: bool = False
+    # A specific portal label can also identify a joint stay by the two owners.
+    own_use_label: str | None = None
     # The house's photo in the private bucket: the name of its file, where it is not
     # "<id>.jpg", and how far down the picture (percent from the top) the part to keep
     # in view is, for a photo that has to be cut to the page's shape.
@@ -204,11 +206,14 @@ def load_config(path: str | os.PathLike[str] = DEFAULT_CONFIG) -> Config:
         own_use = entry.get("unpaid_is_own_use", False)
         if not isinstance(own_use, bool):
             raise ConfigError(f"{path}: [[property]] {identity['id']}: unpaid_is_own_use deve essere true o false")
+        label = entry.get("own_use_label")
+        if label is not None and (not isinstance(label, str) or not label.strip() or len(label) > 80):
+            raise ConfigError(f"{path}: [[property]] {identity['id']}: own_use_label deve essere un testo di 1–80 caratteri")
         photo, focus = _photo(path, f"[[property]] {identity['id']}: ", entry)
         climate, wifi, lake = _panel(path, f"[[property]] {identity['id']}: ", entry)
         prop = PropertyConfig(
             **identity, check_in=hours[0], check_out=hours[1], unpaid_is_own_use=own_use, photo=photo, photo_focus=focus,
-            climate=climate, wifi=wifi, lake=lake,
+            climate=climate, wifi=wifi, lake=lake, own_use_label=label.strip() if label else None,
         )
         if not _ID_RE.match(prop.id):
             raise ConfigError(f"{path}: id non valido {prop.id!r} (minuscole, cifre, trattini)")

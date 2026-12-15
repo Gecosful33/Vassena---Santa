@@ -158,7 +158,7 @@ def read_property(
     grids, yearly = [], []
     for year in years:
         html = client.page("/vr/stats", "statistiche", {"year": str(year), "apt": unit.id})
-        grid = parse_year_grid(html, year, unit.id)
+        grid = parse_year_grid(html, year, unit.id, own_use_label=prop.own_use_label)
         kpis = parse_year_kpis(html, year, unit.id)
         cross_check(grid, kpis)
         grids.append(grid)
@@ -180,7 +180,7 @@ def read_property(
             "elenco prenotazioni",
             {"from": format_date(covered_from), "to": format_date(last_day), "type": "stay", "apt": unit.id},
         )
-        reservations = parse_reservations(html, start=covered_from, end=last_day)
+        reservations = parse_reservations(html, start=covered_from, end=last_day, own_use_label=prop.own_use_label)
         stays, unmatched = attach_details(
             stays, reservations.rows, covered_from=covered_from, covered_to=covered_to
         )

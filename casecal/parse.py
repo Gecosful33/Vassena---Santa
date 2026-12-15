@@ -71,6 +71,26 @@ def _label(node: Tag) -> str:
     return _text(node)[:_LABEL_LIMIT]
 
 
+def _shows_owner_label(node: Tag, label: str | None) -> bool:
+    """Match a whole field or tooltip. Retain neither the text nor guest names."""
+    if not label:
+        return False
+
+    def words(value: str) -> list[str]:
+        return re.findall(r"[^\W_]+", value.casefold())
+
+    wanted = words(label)
+    if not wanted:
+        return False
+    for part in (node, *node.find_all(True)):
+        if part.name in ("td", "span", "a") and words(_text(part)) == wanted:
+            return True
+        for attr in ("title", "data-original-title", "data-content", "aria-label"):
+            if part.has_attr(attr) and words(str(part[attr])) == wanted:
+                return True
+    return False
+
+
 def _money(text: str) -> Decimal | None:
     """``€1.234,56`` -> ``Decimal('1234.56')``; ``None`` if it is not an amount."""
     match = _MONEY_RE.match(text)
@@ -174,12 +194,13 @@ class YearGrid:
     nights: dict[date, str]  # every non-free night -> BOOKING or CLOSED
     starts: frozenset[date]  # nights on which a booking or a block begins
     ends: frozenset[date]  # last nights of a booking or a block
+    owner_marks: frozenset[date] = frozenset()
 
     def booking_nights(self, month: int) -> int:
         return sum(1 for night, kind in self.nights.items() if night.month == month and kind == BOOKING)
 
 
-def parse_year_grid(html: str, year: int, unit_id: str) -> YearGrid:
+def parse_year_grid(html: str, year: int, unit_id: str, *, own_use_label: str | None = None) -> YearGrid:
     soup = _soup(html)
     _require_statistics_of(soup, year, unit_id)
     table = soup.select_one("table.owncal")
@@ -192,6 +213,7 @@ def parse_year_grid(html: str, year: int, unit_id: str) -> YearGrid:
     nights: dict[date, str] = {}
     starts: set[date] = set()
     ends: set[date] = set()
+    owner_marks: set[date] = set()
     for month, row in enumerate(rows, start=1):
         cells = row.find_all("td", recursive=False)
         if len(cells) != 31:
@@ -215,6 +237,8 @@ def parse_year_grid(html: str, year: int, unit_id: str) -> YearGrid:
             if classes & {"ab", "db"} and not blocked:
                 raise LayoutError("marcatore di blocco su una notte non bloccata")
             night = date(year, month, day)
+            if (booked or blocked) and _shows_owner_label(cell, own_use_label):
+                owner_marks.add(night)
             if booked:
                 nights[night] = BOOKING
                 if "a" in classes:
@@ -227,7 +251,8 @@ def parse_year_grid(html: str, year: int, unit_id: str) -> YearGrid:
                     starts.add(night)
                 if "db" in classes:
                     ends.add(night)
-    return YearGrid(year=year, nights=nights, starts=frozenset(starts), ends=frozenset(ends))
+    return YearGrid(year=year, nights=nights, starts=frozenset(starts), ends=frozenset(ends),
+                    owner_marks=frozenset(owner_marks))
 
 
 def stays_from_grids(grids: Iterable[YearGrid]) -> list[Stay]:
@@ -261,7 +286,13 @@ def stays_from_grids(grids: Iterable[YearGrid]) -> list[Stay]:
         final_night = stay.end - one_day
         if final_night != last_night and final_night not in ends:
             raise LayoutError("un soggiorno non ha il marcatore di partenza")
-    return stays
+    # Apply the label after the grid checks, keeping the manager's original statistics.
+    marks = {night for grid in ordered for night in grid.owner_marks}
+    return [
+        Stay(stay.start, stay.end, CLOSED, owners=True)
+        if any(stay.start <= night < stay.end for night in marks) else stay
+        for stay in stays
+    ]
 
 
 # --------------------------------------------------------------------------- statistics table
@@ -398,10 +429,10 @@ def format_date(day: date) -> str:
     return day.strftime("%d/%m/%Y")
 
 
-def parse_reservations(html: str, *, start: date, end: date) -> ReservationTable:
+def parse_reservations(html: str, *, start: date, end: date, own_use_label: str | None = None) -> ReservationTable:
     """Reservations listed for the stays between ``start`` and ``end`` (both shown by the page).
 
-    Only dates, channel, guest count and amount columns are returned. A column
+    Only dates, channel, guest count, the owner flag and amounts are returned. A column
     counts as an amount when every filled cell in it is an amount, which is what
     keeps names and other free text out whatever the manager's layout.
     """
@@ -428,12 +459,15 @@ def parse_reservations(html: str, *, start: date, end: date) -> ReservationTable
 
     # Data rows use <td>; the totals row at the bottom is made of <th>.
     lines: list[list[str]] = []
+    owner_rows: set[int] = set()
     for row in table.find_all("tr"):
         cells = row.find_all("td", recursive=False)
         if not cells:
             continue
         if len(cells) != len(headers):
             raise LayoutError("riga dell'elenco prenotazioni con un numero di celle inatteso")
+        if _shows_owner_label(row, own_use_label):
+            owner_rows.add(len(lines))
         lines.append([_text(cell) for cell in cells])
 
     reserved = {check_in_at, check_out_at, channel_at, guests_at}
@@ -457,7 +491,7 @@ def parse_reservations(html: str, *, start: date, end: date) -> ReservationTable
         roles[ROLE_NET] = net
 
     rows: list[Reservation] = []
-    for line in lines:
+    for index, line in enumerate(lines):
         guests = line[guests_at] if guests_at is not None else ""
         channel = line[channel_at][:40] if channel_at is not None else ""
         rows.append(
@@ -467,6 +501,7 @@ def parse_reservations(html: str, *, start: date, end: date) -> ReservationTable
                 channel=channel or None,
                 guests=int(guests) if guests.isdigit() else None,
                 values=tuple(_money(line[i]) if line[i] else None for i in amount_at),
+                owners=index in owner_rows,
             )
         )
     return ReservationTable(columns=columns, roles=roles, rows=rows)
@@ -513,15 +548,22 @@ def attach_details(
     by_dates: dict[tuple[date, date], Reservation] = {}
     for reservation in reservations:
         key = (max(reservation.check_in, covered_from), min(reservation.check_out, covered_to))
-        if key[1] > key[0]:
+        # A conflicting guest row always wins over a labelled row on the same dates.
+        if key[1] > key[0] and (key not in by_dates or not reservation.owners):
             by_dates[key] = reservation
     detailed: list[Stay] = []
     unmatched = 0
     for stay in stays:
+        key = (stay.start, stay.end)
+        reservation = by_dates.get(key)
+        if reservation and reservation.owners:
+            by_dates.pop(key)
+            detailed.append(Stay(stay.start, stay.end, CLOSED, owners=True))
+            continue
         if stay.kind != BOOKING:
             detailed.append(stay)
             continue
-        reservation = by_dates.pop((stay.start, stay.end), None)
+        by_dates.pop(key, None)
         if reservation is None:
             unmatched += 1
             detailed.append(stay)
