@@ -1072,6 +1072,10 @@ async function main() {
   const ownerDay = await ownerBar.getAttribute("data-from");
   await press(phone.page, '.day[data-day="' + ownerDay + '"]');
   assert.equal(await phone.page.locator("dialog .entry", { hasText: "Proprietari · Krossbooking" }).count(), 2);
+  // Marking the block by hand replaces both names, so the form must not announce them.
+  await phone.page.locator("dialog button", { hasText: "Segna chi la usa" }).last().click();
+  await phone.page.locator("#entry-from").waitFor();
+  assert.doesNotMatch(await phone.page.locator("dialog").innerText(), /la casa sarà condivisa/);
   await closeSheet(phone.page);
   const lakeRequest = new URL(await phone.page.locator('.people .whatsapp').getAttribute("href"));
   assert.match(lakeRequest.searchParams.get("text"), /Check-in [\d/]+ dalle 16:30 · Check-out [\d/]+ entro le 09:45/);
