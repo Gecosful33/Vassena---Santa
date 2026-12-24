@@ -846,7 +846,7 @@
       var asked = candidate(), prop = houseById(asked.prop);
       if (!prop || isNaN(asked.start) || isNaN(asked.end)) return;
       // The name is checked on saving, not while the dates are being chosen.
-      var check = L.checkEntry(Object.assign({}, asked, { who: asked.who.trim() || "-" }), state.props, state.periods);
+      var check = L.checkEntry(Object.assign({}, asked, { who: asked.who.trim() || "-" }), state.props, state.entries);
       if (!check.ok) {
         append(preview, [icon("critical"), el("span", { text: explain(check) })]);
         return;
@@ -908,7 +908,7 @@
       event.preventDefault();
       showError(error, "");
       var asked = candidate();
-      var check = L.checkEntry(asked, state.props, state.periods);
+      var check = L.checkEntry(asked, state.props, state.entries);
       if (!check.ok) { showError(error, explain(check)); return; }
       var author = me.value.trim();
       if (!author) { showError(error, "Scrivi il tuo nome: serve agli altri per sapere chi ha segnato il periodo."); me.focus(); return; }

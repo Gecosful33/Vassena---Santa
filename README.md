@@ -437,7 +437,9 @@ su una prenotazione con le stesse date vale come blocco confermato, anche in
 presenza di importi. Le due scelte di `FAMILY_GROUPS` compaiono insieme sul calendario
 e in «Chi usa la casa». Se le scelte sono più o meno di due, compare «Proprietari».
 Le voci importate si aggiornano dal portale e non si scrivono nel registro di famiglia.
-Le annotazioni manuali già presenti restano modificabili. Il blocco è escluso dai
+Il portale non dice quale proprietario usa la casa: sulle notti segnate a mano compare
+solo chi le ha segnate, e i due nomi restano sulle notti del blocco che nessuno ha segnato.
+Le annotazioni manuali restano modificabili. Il blocco è escluso dai
 prossimi ospiti e dalle richieste al gestore. Le statistiche restano quelle del portale.
 
 **Soggiorni propri registrati come prenotazioni.** Alcuni gestori inseriscono i

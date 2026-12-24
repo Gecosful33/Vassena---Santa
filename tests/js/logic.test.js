@@ -113,20 +113,30 @@ test("the two encrypted names share a confirmed owner block, outside the diary a
   assert.deepEqual(L.withOwnerBlocks({}, [house([["2026-12-31", "2027-01-03", "c"]])], names), {});
 });
 
-test("manual notes on the same nights stay editable and are not duplicated by owner blocks", () => {
+test("on nights marked by hand only the manual periods show, owners fill the rest of the block", () => {
   const p = house([["2026-07-01", "2026-07-08", "c", null, null, true]]);
-  const a = { id: "manual_01", prop: p.id, who: "Anna", start: day("2026-07-01"), end: day("2026-07-08"), note: "test" };
-  const b = { id: "manual_02", prop: p.id, who: "Bruno", start: day("2026-07-03"), end: day("2026-07-05") };
-  const diary = { [a.id]: a, [b.id]: b };
-  const periods = L.withOwnerBlocks(diary, [p], ["Anna", "Bruno"]);
-  assert.equal(periods[a.id], a);
-  assert.equal(periods[b.id], b);
-  assert.equal(Object.keys(periods).length, 4);
-  for (let night = a.start; night < a.end; night++) {
-    const staying = L.entriesOf(periods).filter(e => e.start <= night && night < e.end);
-    assert.deepEqual(staying.map(e => e.who).sort(), ["Anna", "Bruno"]);
-  }
-  assert.deepEqual(L.withOwnerBlocks(diary, [house([])], ["Anna", "Bruno"]), diary);
+  const names = ["Anna", "Bruno"];
+  const manual = (id, who, start, end) => ({ id, prop: p.id, who, start: day(start), end: day(end) });
+  const show = (...list) => {
+    const diary = Object.fromEntries(list.map(e => [e.id, e]));
+    const periods = L.withOwnerBlocks(diary, [p], names);
+    list.forEach(e => assert.equal(periods[e.id], e)); // still the editable one
+    return L.entriesOf(periods).filter(e => e.portal).map(e => [e.who, L.ymd(e.start), L.ymd(e.end)]);
+  };
+  // The whole block marked by one owner, by both, or by somebody else.
+  const anna = manual("manual_01", "Anna", "2026-07-01", "2026-07-08");
+  assert.deepEqual(show(anna), []);
+  assert.deepEqual(show(anna, manual("manual_02", "Bruno", "2026-07-03", "2026-07-05")), []);
+  assert.deepEqual(show(manual("manual_03", "Carla", "2026-06-28", "2026-07-10")), []);
+  // Part of it: the nights before and after keep both owners.
+  assert.deepEqual(show(manual("manual_04", "Bruno", "2026-07-03", "2026-07-05")), [
+    ["Anna", "2026-07-01", "2026-07-03"], ["Bruno", "2026-07-01", "2026-07-03"],
+    ["Anna", "2026-07-05", "2026-07-08"], ["Bruno", "2026-07-05", "2026-07-08"]
+  ]);
+  // Periods that only touch the block, or are in another house, change nothing.
+  assert.equal(show(manual("manual_05", "Anna", "2026-07-08", "2026-07-10")).length, 2);
+  assert.equal(show({ ...anna, prop: "other" }).length, 2);
+  assert.deepEqual(L.withOwnerBlocks({ [anna.id]: anna }, [house([])], names), { [anna.id]: anna });
 });
 
 test("night status follows back-to-back stays to the first free night", () => {

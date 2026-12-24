@@ -358,7 +358,8 @@ var CaseCalLogic = (function () {
   /**
    * Combine the diary with owner blocks for display only. Both owners are the two
    * encrypted choices. If that setting changes, avoid guessing who the owners are.
-   * A manual period keeps its notes and editing controls, even on overlapping dates.
+   * The portal does not say which owner is staying: on nights somebody marked by hand
+   * only the manual periods count, and the owners fill the nights nobody marked.
    */
   function withOwnerBlocks(entries, props, groups) {
     var periods = Object.assign({}, entries);
@@ -367,22 +368,21 @@ var CaseCalLogic = (function () {
       var manual = entriesOf(entries, prop.id);
       prop.stays.forEach(function (stay) {
         if (!stay.owners) return;
-        owners.forEach(function (who, index) {
-          var start = stay.start;
-          function addUntil(end) {
-            if (start >= end) return;
+        var start = stay.start;
+        function addUntil(end) {
+          if (start >= end) return;
+          owners.forEach(function (who, index) {
             // Colons keep these display IDs outside the diary's ID space.
             var id = "portal:" + prop.id + ":" + start + ":" + index;
             periods[id] = { id: id, prop: prop.id, start: start, end: end, who: who, portal: true };
-          }
-          manual.forEach(function (entry) {
-            if (entry.end <= start || entry.start >= stay.end ||
-                shortName(entry.who).toLowerCase() !== shortName(who).toLowerCase()) return;
-            addUntil(entry.start);
-            start = entry.end;
           });
-          addUntil(stay.end);
+        }
+        manual.forEach(function (entry) {
+          if (entry.end <= start || entry.start >= stay.end) return;
+          addUntil(entry.start);
+          start = entry.end;
         });
+        addUntil(stay.end);
       });
     });
     return periods;
