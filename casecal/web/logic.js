@@ -12,7 +12,7 @@ var CaseCalLogic = (function () {
   "use strict";
 
   var DAY_MS = 86400000;
-  var STALE_AFTER_MS = 36 * 3600 * 1000; // the nightly job has clearly been missed
+  var STALE_AFTER_MS = 36 * 3600 * 1000; // many runs in a row missed: GitHub often starts them hours late
   var LAGGING_MS = 6 * 3600 * 1000;      // a house older than the page itself: its portal failed
 
   function dayOf(y, m, d) { return Math.round(Date.UTC(y, m - 1, d) / DAY_MS); }
@@ -575,7 +575,7 @@ var CaseCalLogic = (function () {
     return id;
   }
 
-  /** Is the page, or a single house, older than the nightly schedule allows? */
+  /** Is the page, or a single house, older than the schedule allows? */
   function freshness(generatedAtMs, props, nowMs) {
     return {
       generatedAt: generatedAtMs,

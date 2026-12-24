@@ -571,7 +571,8 @@ def alert_owner(
     """
     if not token or not repository or not family.fresh:
         return None, None
-    today = now.astimezone(ZoneInfo(config.timezone)).date()
+    zone = ZoneInfo(config.timezone)
+    today = now.astimezone(zone).date()
     # Only the houses read tonight without a hitch: a period of any other house proves nothing.
     houses = {
         prop.id: prop
@@ -579,10 +580,18 @@ def alert_owner(
         if prop.id in report.fresh and prop.id not in report.warnings
     }
     previous_entries = previous_houses = None
-    if needing_action(family.entries, houses, today):
+    first_today = True
+    waiting = needing_action(family.entries, houses, today)
+    if waiting:
         previous = load_previous()
         if previous.properties:  # an empty page is one that could not be read back
             previous_entries, previous_houses = previous.entries, previous.properties
+            # A house with something waiting that no earlier run managed to read today.
+            first_today = any(
+                entry.prop not in previous_houses
+                or previous_houses[entry.prop].fetched_at.astimezone(zone).date() < today
+                for entry in family.entries if entry.id in waiting
+            )
     try:
         outcome = reconcile(
             GitHubIssues(token, repository, api=api),
@@ -593,6 +602,7 @@ def alert_owner(
             previous_houses=previous_houses,
             today=today,
             complete=len(houses) == len(config.properties),
+            first_today=first_today,
         )
     except FamilyLogError as exc:
         return None, f"avviso al proprietario non aggiornato ({exc})"

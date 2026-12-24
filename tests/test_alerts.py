@@ -1,5 +1,7 @@
 import json
-from datetime import date, datetime, timezone
+import re
+from dataclasses import replace
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -217,7 +219,7 @@ VASSENA = house([], house_id="vassena")
 LAKE = period("e_lake0000001", "2026-08-10", "2026-08-12", prop="vassena")
 
 
-def tonight(monkeypatch, fake, entries, *, fresh=True, token=WORKFLOW_TOKEN, report=None, previous=None):
+def tonight(monkeypatch, fake, entries, *, fresh=True, token=WORKFLOW_TOKEN, report=None, previous=None, now=NOW):
     monkeypatch.setattr(sync, "GitHubIssues", lambda token, repo, api: GitHubIssues(token, repo, api=api, session=fake))
     snapshot = Snapshot(generated_at=NOW, properties=[SANTA, VASSENA])
     report = report or SyncReport(fresh=["santa", "vassena"])
@@ -229,7 +231,7 @@ def tonight(monkeypatch, fake, entries, *, fresh=True, token=WORKFLOW_TOKEN, rep
 
     return alert_owner(
         CONFIG, snapshot, report, FamilyState(entries=entries, log={"kind": "github"}, warnings=[], fresh=fresh),
-        token=token, repository="owner/repo", owner="owner", load_previous=load_previous, now=NOW,
+        token=token, repository="owner/repo", owner="owner", load_previous=load_previous, now=now,
     )
 
 
@@ -271,6 +273,26 @@ def test_a_page_online_that_cannot_be_read_back_announces_nothing_new(monkeypatc
     assert fake.issues == []
 
 
+def test_mondays_reminder_is_sent_once_although_the_job_runs_every_three_hours(monkeypatch):
+    fake = service()
+    first = datetime(2026, 8, 3, 2, 17, tzinfo=timezone.utc)
+
+    def online(santa_read, vassena_read):
+        return PreviousPage(entries=[PENDING], properties={
+            "santa": replace(SANTA, fetched_at=santa_read), "vassena": replace(VASSENA, fetched_at=vassena_read)})
+
+    tonight(monkeypatch, fake, [PENDING], previous=PreviousPage(properties={"santa": SANTA, "vassena": VASSENA}, entries=[]))
+    sunday = first - timedelta(hours=6)
+    assert tonight(monkeypatch, fake, [PENDING], previous=online(sunday, sunday), now=first) == (REMIND, None)
+    later = first + timedelta(hours=3)
+    assert tonight(monkeypatch, fake, [PENDING], previous=online(first, first), now=later) == (NOTHING, None)
+    # 22:17 UTC on Sunday is already Monday in Italy: the day is the house's, not the server's.
+    after_midnight = first - timedelta(hours=4)
+    assert tonight(monkeypatch, fake, [PENDING], previous=online(after_midnight, first), now=later) == (NOTHING, None)
+    # The house could not be read until now: its reminder is still due.
+    assert tonight(monkeypatch, fake, [PENDING], previous=online(sunday, first), now=later) == (REMIND, None)
+
+
 def test_a_failure_to_write_the_alert_is_reported_not_raised(monkeypatch):
     fake = service()
     fake.status = 401
@@ -299,3 +321,8 @@ def test_a_period_written_in_the_log_starts_the_job_at_once_and_nothing_else_doe
     assert f"github.event.issue.title == '{LOG_TITLE}'" in workflow
     assert "github.event.comment.user.login == github.repository_owner" in workflow
     assert "!github.event.issue.pull_request" in workflow
+
+
+def test_the_portals_are_read_every_three_hours():
+    workflow = (ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8")
+    assert re.findall(r'- cron: "(.+)"', workflow) == ["17 2-23/3 * * *"]

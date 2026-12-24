@@ -9,13 +9,14 @@ name: Aggiornamento notturno
 
 on:
   schedule:
-    # 02:17 UTC = 03:17 ora italiana in inverno, 04:17 in estate. Lontano dall'ora piena,
+    # Ogni 3 ore, dalle 02:17 UTC (03:17 ora italiana in inverno, 04:17 in estate). Più
+    # spesso no: ogni esecuzione fa un login su ciascun portale. Lontano dall'ora piena,
     # quando la coda dei job schedulati di GitHub è più carica e le partenze slittano.
-    - cron: "17 2 * * *"
+    - cron: "17 2-23/3 * * *"
   workflow_dispatch:
   # Un periodo inserito dalla famiglia è un commento nel registro (la issue «Registro di
   # famiglia»): l'aggiornamento parte subito, così la segnalazione «Date da far bloccare al
-  # gestore», e con lei la mail di GitHub al proprietario, non aspetta la notte.
+  # gestore», e con lei la mail di GitHub al proprietario, non aspetta le 3 ore.
   # Lo stesso vale per il tasto «Aggiorna ora» della pagina, che scrive nel registro una
   # voce cifrata di sola richiesta (tipo «sync», ignorata da chi rilegge le voci).
   issue_comment:

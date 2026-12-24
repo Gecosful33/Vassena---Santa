@@ -15,7 +15,7 @@ What starts a message:
 * a period enters "to be blocked" or "guests are booked on it" (a period just
   written on nights still for sale, the manager reopening dates, a booking
   arriving on top of it);
-* on Mondays, a reminder while such periods remain that begin within
+* on Mondays, once, a reminder while such periods remain that begin within
   ``HORIZON_DAYS``.
 
 When nothing is waiting any more the job closes the issue.
@@ -113,11 +113,14 @@ def reconcile(
     previous_houses: Mapping[str, Any] | None,
     today: date,
     complete: bool = True,
+    first_today: bool = True,
 ) -> AlertOutcome:
     """Bring the issue in line with what is waiting. Raises ``FamilyLogError`` if GitHub refuses.
 
     ``previous_*`` describe the page currently online (``None``: it could not be
     read); ``complete`` says whether ``houses`` holds every house of the calendar.
+    ``first_today`` is false when an earlier run today already judged these houses:
+    the job runs several times a day, and Monday's reminder is sent only once.
     """
     entries = list(entries)
     waiting = needing_action(entries, houses, today)
@@ -131,7 +134,8 @@ def reconcile(
 
     current = issues.issue_titled(ISSUE_TITLE, state="open", what="ricerca della segnalazione")
     action = decide(
-        waiting, before, soon=soon, monday=today.weekday() == 0, issue_open=current is not None, complete=complete
+        waiting, before, soon=soon, monday=first_today and today.weekday() == 0,
+        issue_open=current is not None, complete=complete,
     )
     mention = f"@{owner} " if owner else ""
     if action == OPEN:

@@ -1,7 +1,7 @@
 # Calendario case
 
 Calendario delle case in affitto breve: una sola pagina per tutte, alimentata ogni
-notte dai portali proprietari dei gestori (Krossbooking) e pubblicata cifrata.
+3 ore dai portali proprietari dei gestori (Krossbooking) e pubblicata cifrata.
 
 - **Una sola password** apre la pagina. Chi ce l'ha vede, una casa alla volta, quando
   arrivano i prossimi ospiti, il calendario con le date occupate, bloccate e libere, e
@@ -10,7 +10,7 @@ notte dai portali proprietari dei gestori (Krossbooking) e pubblicata cifrata.
   correggere o togliere quanto già segnato: lo vedono subito tutti, e per ogni periodo
   la pagina dice se quelle date sono davvero bloccate sul portale del gestore.
 - **Il tasto «Aggiorna ora»** rilegge subito i portali dei gestori, senza aspettare la
-  notte: dopo qualche minuto la pagina si ricarica da sola con i dati nuovi. C'è solo
+  lettura successiva: dopo qualche minuto la pagina si ricarica da sola con i dati nuovi. C'è solo
   dove è attivo il registro di famiglia (passo 6), perché la richiesta passa da lì.
 - **Il tasto «P&L»** (facoltativo) mette i ricavi netti letti dai portali a confronto con
   le spese annue di ciascuna casa, tenute in un foglio Excel privato: margine, incidenza
@@ -22,7 +22,7 @@ non si legge nulla, nemmeno i nomi delle case.
 ## Come funziona
 
 ```
-ogni notte (GitHub Actions, 02:17 UTC)
+ogni 3 ore (GitHub Actions, dalle 02:17 UTC: il «job notturno»)
   └─ per ogni casa: login al portale → statistiche dell'anno in corso e del successivo
      → elenco prenotazioni → logout
   └─ controlli di coerenza (vedi sotto)
@@ -496,7 +496,7 @@ modificano lo stesso periodo negli stessi istanti vale l'ultima scrittura.
 notturno tiene aperta una issue «Date da far bloccare al gestore», assegnata al
 proprietario del repository: GitHub lo notifica, per mail con le impostazioni
 predefinite dell'account. Il job parte anche da solo, entro un paio di minuti, ogni
-volta che qualcuno inserisce un periodo: la mail non aspetta la notte. Succede quando un periodo
+volta che qualcuno inserisce un periodo: la mail non aspetta la lettura successiva. Succede quando un periodo
 entra in «Da far bloccare al gestore» o in «Ci sono ospiti in quelle date» (appena
 inserito, perché il gestore ha riaperto la vendita, o perché è arrivata una
 prenotazione); il lunedì arriva un promemoria finché restano periodi non bloccati che
@@ -707,6 +707,12 @@ famiglia non può inserire né modificare periodi.
 Anche un problema con il foglio delle spese o con una foto fa risultare il job fallito,
 dopo aver pubblicato la pagina: il calendario è aggiornato, il P&L mostra le spese
 dell'ultima lettura riuscita e le case tengono la foto che avevano.
+
+**Frequenza.** Il job che legge i portali parte ogni 3 ore (`cron` in
+`.github/workflows/nightly.yml`). GitHub non garantisce gli orari: può partire in ritardo o
+saltare un'esecuzione. Meglio non scendere sotto l'ora: ogni esecuzione fa un login e circa
+7 richieste per casa, e i gestori potrebbero bloccare l'accesso. Se un portale rifiuta la
+password conviene correggere subito il secret, perché il job riprova ogni 3 ore.
 
 **Schedule disattivato.** GitHub spegne i workflow schedulati dei repository pubblici
 dopo 60 giorni senza attività. Il job si riabilita da solo a ogni esecuzione; se
