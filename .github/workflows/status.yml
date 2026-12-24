@@ -1,6 +1,6 @@
 name: Pannello di controllo
 
-# Tra una notte e l'altra: rilegge WiFi, riscaldamento/raffrescamento e livello del lago, e
+# Tra una lettura dei portali e l'altra: rilegge WiFi, riscaldamento/raffrescamento e livello del lago, e
 # ripubblica la pagina già online cambiando solo il pannello di controllo. I portali dei
 # gestori non vengono toccati: quelli li legge il job notturno.
 #
@@ -10,7 +10,7 @@ name: Pannello di controllo
 
 on:
   schedule:
-    # Ogni ora, lontano dall'ora piena e dal job notturno delle 02:17 UTC.
+    # Ogni ora, lontano dall'ora piena e dal job che legge i portali (minuto 17, ogni 3 ore).
     - cron: "43 * * * *"
   workflow_dispatch:
 

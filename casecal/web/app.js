@@ -622,7 +622,7 @@
     var busy = updating.phase === "asking" || updating.phase === "waiting";
     return el("button", {
       class: "btn quiet", type: "button", "data-key": "update", disabled: busy || null, onclick: askUpdate,
-      title: "Rilegge subito i portali dei gestori, senza aspettare la notte"
+      title: "Rilegge subito i portali dei gestori, senza aspettare il prossimo aggiornamento"
     }, icon("refresh"), busy ? "In corso…" : "Aggiorna ora");
   }
 
@@ -634,7 +634,7 @@
     }
     if (updating.phase === "late") {
       return el("p", { class: "meta", role: "status",
-        text: "L'aggiornamento non è ancora stato pubblicato: riprova più tardi, oppure attendi quello notturno." });
+        text: "L'aggiornamento non è ancora stato pubblicato: riprova più tardi, oppure attendi quello automatico." });
     }
     if (updating.phase === "error") {
       return el("p", { class: "meta", role: "alert", text: "Richiesta non inviata. " + STORE_MESSAGES[updating.code] });
@@ -1091,7 +1091,7 @@
     return el("header", { class: "top" },
       el("div", null,
         el("h1", { text: state.family.title || genericTitle }),
-        el("p", { class: "meta", text: "Aggiornato " + stamp(Date.parse(state.family.generated_at)) + " · si aggiorna ogni notte" }),
+        el("p", { class: "meta", text: "Aggiornato " + stamp(Date.parse(state.family.generated_at)) + " · si aggiorna ogni 3 ore circa" }),
         updateLine()),
       el("div", { class: "top-actions" }, updateButton(),
         el("button", { class: "btn quiet", type: "button", onclick: lock }, icon("lock"), "Blocca")));
@@ -1115,7 +1115,7 @@
     if (fresh.stale) {
       out.push(banner("critical", "critical", "Dati non aggiornati.",
         "L'ultimo aggiornamento riuscito è " + stamp(generated, true) +
-        ": l'aggiornamento notturno non sta funzionando. Non fare affidamento su queste disponibilità."));
+        ": l'aggiornamento automatico non sta funzionando. Non fare affidamento su queste disponibilità."));
     }
     fresh.lagging.forEach(function (id) {
       var prop = state.props.filter(function (p) { return p.id === id; })[0];
