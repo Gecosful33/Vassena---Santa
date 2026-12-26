@@ -82,6 +82,7 @@ def test_a_log_that_cannot_be_locked_is_still_read_and_the_run_says_so():
     assert [e.id for e in state.entries] == ["e_k3j9x2m1q8"] and state.log["issue"] == 7
     assert len(state.warnings) == 1 and "blocco del registro" in state.warnings[0]
     assert "aperta ai commenti di chiunque" in state.warnings[0]
+    assert state.fresh and state.unreadable == 0  # flagged, and whole all the same
 
 
 def test_a_log_too_long_to_read_whole_is_an_error_not_a_silent_cut(monkeypatch):
@@ -175,7 +176,7 @@ def test_the_state_is_the_replayed_log():
     ]})
     state = read(fake)
     assert [(e.id, e.who) for e in state.entries] == [("e_k3j9x2m1q8", "Marco e Giulia")]
-    assert state.warnings == []
+    assert state.warnings == [] and state.fresh and state.unreadable == 0
     assert state.log == {
         "kind": "github", "api": "https://api.github.com", "repo": "owner/repo",
         "issue": 7, "token": TOKEN,
@@ -213,6 +214,7 @@ def test_events_under_another_key_are_reported_not_silently_dropped():
     state = read(fake)
     assert [e.id for e in state.entries] == ["e_second0001"]
     assert "1 voci" in state.warnings[0] and "OLD_FAMILY_PASSPHRASE" in state.warnings[0]
+    assert state.fresh and state.unreadable == 1  # read in this run, but not whole
 
 
 def test_a_changed_passphrase_is_migrated_with_a_snapshot():
