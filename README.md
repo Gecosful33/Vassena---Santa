@@ -27,6 +27,7 @@ ogni 3 ore (GitHub Actions, dalle 02:17 UTC: il «job notturno»)
      → elenco prenotazioni → logout
   └─ controlli di coerenza (vedi sotto)
   └─ rilettura delle voci inserite dalla famiglia (registro cifrato, vedi sotto)
+  └─ invio al sito di prenotazione delle sole date non prenotabili (facoltativo, passo 12)
   └─ lettura del foglio delle spese e delle foto delle case da un bucket privato
      (facoltativi: il P&L e le foto sulle schede)
   └─ cifratura → una sola pagina HTML → GitHub Pages
@@ -44,7 +45,8 @@ notte. Nel repository non viene scritto alcun dato: la pagina è un artefatto di
 e il registro di famiglia sta nei commenti di una issue.
 
 Sui portali dei gestori il programma **legge soltanto**. Segnare un periodo nella
-pagina non chiude nessuna data: è un promemoria condiviso.
+pagina non chiude nessuna data sul portale: è un promemoria condiviso. Dove è collegato
+il sito di prenotazione (passo 12), quelle date smettono però di essere prenotabili lì.
 
 ## Messa in funzione
 
@@ -372,6 +374,70 @@ usare un account Google autorizzato. Se il file contiene un errore, la pagina ma
 l'elenco precedente e segnala la riga da correggere, quando possibile. Rimuovendo
 l'elenco e le sue copie dal bucket si toglie la scheda al prossimo aggiornamento completo.
 
+### 12. Collegare il sito di prenotazione (facoltativo)
+
+Il sito pubblico su cui gli ospiti chiedono di prenotare (un altro repository, con un
+suo README) non sa da solo quando una casa è occupata. Con questo passo il job, dopo
+ogni lettura dei portali, gli manda le date in cui ciascuna casa **non è prenotabile**,
+e il sito smette di proporle:
+
+- le prenotazioni e le date chiuse lette sul portale del gestore (Krossbooking);
+- i periodi segnati dalla famiglia in «Chi usa la casa», **anche quando il gestore non
+  li ha ancora bloccati** sul portale.
+
+Viaggiano solo date. Per ogni casa: il suo identificativo (`santa`, `vassena`), inizio
+e fine di ogni soggiorno con il tipo (ospiti, oppure date chiuse), inizio e fine di ogni
+periodo della famiglia. Nessun nome, canale o importo, e nemmeno chi della famiglia usa
+la casa o che cosa ha scritto nella nota. Ciò che è già passato non viene inviato: di un
+soggiorno in corso partono solo le notti da oggi in poi.
+
+Il collegamento è a senso unico: il job scrive al sito e non ne legge nulla, e sui
+portali dei gestori continua a **leggere soltanto**. Una richiesta arrivata dal sito
+non chiude quindi nessuna data sul portale: va verificata lì e fatta inserire al
+gestore.
+
+1. Generare un token lungo e casuale, per esempio:
+
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(48))"
+   ```
+
+2. Sul sito di prenotazione, salvarlo nel secret `CASECAL_SYNC_TOKEN` (come si fa è nel
+   README di quel repository). Finché manca, il sito rifiuta ogni invio.
+3. In questo repository, `Settings → Secrets and variables → Actions`, due secret:
+
+   | Nome | Valore |
+   |---|---|
+   | `BOOKING_SITE_URL` | l'indirizzo del sito, es. `https://www.example.com`: quello definitivo, in `https://` |
+   | `BOOKING_SITE_TOKEN` | **lo stesso valore** salvato sul sito al punto 2 |
+
+4. `Actions → Aggiornamento notturno → Run workflow`. Nel log compare
+   `sito di prenotazione: aggiornato (case: 2)`.
+
+Il sito riconosce le case dal loro `id` di `properties.toml`. Riceve le date a ogni
+lettura dei portali, cioè ogni 3 ore, e dove è attivo il registro di famiglia (passo 6)
+anche pochi minuti dopo ogni periodo inserito, modificato o tolto, perché quella
+scrittura fa partire il job. Una prenotazione arrivata sul portale può quindi restare
+ignota al sito fino a 3 ore.
+
+Il job dice al sito solo ciò che ha letto in quella stessa esecuzione. Se il portale di
+una casa non risponde, per quella casa non manda le date del portale, e il sito tiene
+quelle che aveva; lo stesso vale per i periodi della famiglia quando il registro non si
+legge, o alcune sue voci non si aprono con la password attuale (potrebbe mancare un
+periodo). Un avviso del registro di altro tipo non ferma i periodi. Nel dubbio una data
+resta chiusa. Se l'invio non riesce
+(sito irraggiungibile, token diverso da quello del sito) la pagina viene pubblicata lo
+stesso, il sito tiene le date dell'ultimo invio riuscito e il job risulta fallito, così
+arriva la mail.
+
+Servono entrambi i secret: con uno solo il job non invia nulla e lo segnala. Un token
+più corto di 32 caratteri viene rifiutato. Un indirizzo `http://` è ammesso solo verso
+`localhost`, per provare il sito sul proprio computer. Il job non segue i
+reindirizzamenti: il token arriva soltanto all'indirizzo scritto nel secret. Per
+cambiare il token va sostituito in entrambi i posti. Togliendo i due secret il job
+smette di inviare, e il sito resta con le ultime date ricevute, che da quel momento
+invecchiano.
+
 ## Cosa mostra la pagina
 
 Con la password si vede tutto. In alto c'è una scheda per casa, con la sua foto se è
@@ -473,7 +539,9 @@ con il suo stato rispetto al portale:
 
 Lo stato si aggiorna da solo a ogni lettura notturna dei portali. Bloccare le date è
 compito del gestore, su richiesta del proprietario: la pagina non scrive nulla sui
-portali e non manda richieste a nessuno. Nell'area proprietà di ciascuna casa l'elenco
+portali e non manda richieste a nessuno. Con il sito di prenotazione collegato (passo
+12) il periodo chiude le sue date su quel sito qualunque sia lo stato, entro pochi
+minuti; sugli altri canali del gestore restano in vendita finché lui non le blocca. Nell'area proprietà di ciascuna casa l'elenco
 «Da far bloccare al gestore» raccoglie le notti ancora scoperte, con un link al portale
 per controllare.
 
@@ -590,6 +658,11 @@ foglio con quell'anno per nome.
   cifrati insieme ai conti, solo i nomi delle spese, gli importi e le note. Il browser
   non contatta mai Cloudflare. Nei log un errore indica al massimo il foglio e il numero
   di riga, mai un nome o un importo.
+- **Sito di prenotazione.** Se è collegato (passo 12), il job gli invia in HTTPS le sole
+  date in cui ciascuna casa non è prenotabile, e si fa riconoscere con un token che i
+  due conoscono. Niente nomi, canali, importi o note; nulla viene letto dal sito. Il
+  token va soltanto all'indirizzo scritto nel secret (i reindirizzamenti non vengono
+  seguiti), e nei log non compaiono né l'indirizzo, né il token, né una data.
 
 Limiti da conoscere:
 
@@ -603,6 +676,10 @@ Limiti da conoscere:
 - La chiave di R2 sta nei secret come le credenziali dei portali, con gli stessi limiti.
   Può solo leggere il bucket indicato: se trapela espone il file delle spese e
   nient'altro. Si revoca da Cloudflare (`API Tokens`) e se ne crea una nuova.
+- Il token del sito di prenotazione sta nei secret come le altre credenziali. Chi lo
+  ottiene può far credere al sito che una casa sia libera o occupata; non legge nulla e
+  non arriva ai portali né a questa pagina. Si sostituisce generandone uno nuovo e
+  cambiandolo sia qui sia sul sito.
 - Il token del registro viaggia dentro la pagina cifrata: chi ha la password può
   estrarlo. Con il solo permesso Issues su questo
   repository può creare, modificare e cancellare issue e commenti a nome del
@@ -699,6 +776,18 @@ somma delle voci.
 | `foto non lette (il file non è un'immagine …): santa` | sotto il nome della foto c'è altro: il messaggio dice cosa (un documento, un video, un testo) e quanto è grande | caricare la foto in JPEG, PNG o WebP |
 | `foto non lette (file troppo grande …)` / `(immagine troppo grande …)` | file oltre 20 MB, o oltre 60 megapixel | ridurre la foto e ricaricarla |
 | `foto non lette (chiave rifiutata, …)` / `(Cloudflare R2 non raggiungibile …)` | la stessa causa di `spese non lette` | vedi le righe sopra |
+| `sito di prenotazione non aggiornato (servono entrambi i secret …: manca …)` | è stato inserito uno solo dei due secret | completare il passo 12, oppure togliere anche l'altro |
+| `sito di prenotazione non aggiornato (BOOKING_SITE_TOKEN è troppo corto: …)` | token più corto di 32 caratteri | generarne uno come al punto 1 del passo 12, e salvarlo anche sul sito |
+| `sito di prenotazione non aggiornato (BOOKING_SITE_URL deve essere un indirizzo https://)` / `(… non è un indirizzo valido …)` | nel secret non c'è l'indirizzo del sito, o non è in `https://`; nessuna richiesta è partita | correggere il secret |
+| `sito di prenotazione non aggiornato (token rifiutato (HTTP 401): …)` | il token di questo repository e quello del sito non coincidono | ricopiare lo stesso valore in `BOOKING_SITE_TOKEN` e nel `CASECAL_SYNC_TOKEN` del sito |
+| `sito di prenotazione non aggiornato (il sito non ha ancora il suo secret CASECAL_SYNC_TOKEN (HTTP 503))` | sul sito il token non è stato salvato | punto 2 del passo 12 |
+| `sito di prenotazione non aggiornato (il sito rimanda a un altro indirizzo (HTTP 301): …)` | l'indirizzo nel secret reindirizza (per esempio da senza a con `www`) | mettere in `BOOKING_SITE_URL` l'indirizzo a cui si arriva |
+| `sito di prenotazione non aggiornato (il sito non ha la pagina di ricezione (HTTP 404): …)` | indirizzo di un altro sito, o sito non ancora aggiornato alla versione che riceve le date | correggere il secret, o pubblicare il sito aggiornato |
+| `sito di prenotazione non aggiornato (il sito ha rifiutato i dati (HTTP 400): …)` | job e sito non parlano più lo stesso formato; il sito non ha scritto nulla, per nessuna casa | portare i due repository alla stessa versione |
+| `sito di prenotazione non aggiornato (sito non raggiungibile (…))` / `(HTTP 5xx)` | sito irraggiungibile o in errore, anche al secondo tentativo | di norma si risolve alla lettura successiva |
+| `sito di prenotazione: risposta inattesa, non è certo che le date siano arrivate` | all'indirizzo ha risposto qualcosa che non è il sito | controllare `BOOKING_SITE_URL` |
+| `il sito di prenotazione non conosce santa: …` | sul sito non c'è una casa con quell'`id` | aggiungere la corrispondenza sul sito; fino ad allora le date di quella casa non vengono chiuse |
+| `periodi della famiglia non inviati al sito di prenotazione (alcune voci del registro non si aprono): …` | nella stessa esecuzione il registro ha segnalato voci che non si aprono con la password attuale (riga `registro: … voci del registro di famiglia non si aprono …`): fra quelle potrebbe esserci un periodo | risolvere quell'avviso (di norma con `OLD_FAMILY_PASSPHRASE`): i periodi tornano a partire, e intanto il sito tiene quelli che aveva |
 
 Quando il registro non si legge, la pagina viene pubblicata lo stesso con le voci già
 note e il job risulta fallito, così arriva la mail. Finché il token non funziona la
@@ -707,6 +796,11 @@ famiglia non può inserire né modificare periodi.
 Anche un problema con il foglio delle spese o con una foto fa risultare il job fallito,
 dopo aver pubblicato la pagina: il calendario è aggiornato, il P&L mostra le spese
 dell'ultima lettura riuscita e le case tengono la foto che avevano.
+
+Lo stesso vale per il sito di prenotazione: se l'invio delle date non riesce il
+calendario è pubblicato comunque, il sito tiene le date dell'ultimo invio riuscito e il
+job risulta fallito. Finché dura, sul sito possono mancare le prenotazioni e i periodi
+più recenti.
 
 **Frequenza.** Il job che legge i portali parte ogni 3 ore (`cron` in
 `.github/workflows/nightly.yml`). GitHub non garantisce gli orari: può partire in ritardo o
@@ -751,7 +845,9 @@ node tests/e2e/smoke.js dist-demo
 
 Altri comandi: `python -m casecal check` verifica configurazione e secret senza
 toccare la rete; `python -m casecal sync --out dist` esegue la lettura reale (servono
-le variabili d'ambiente del passo 1, e quelle del passo 7 per il P&L).
+le variabili d'ambiente del passo 1, e quelle del passo 7 per il P&L; con quelle del
+passo 12 invia anche le date al sito di prenotazione, quindi in prova vanno lasciate
+vuote o puntate a un sito su `localhost`). La pagina di prova non invia mai nulla.
 
 | File | Ruolo |
 |---|---|
@@ -763,6 +859,7 @@ le variabili d'ambiente del passo 1, e quelle del passo 7 per il P&L).
 | `casecal/family.py` | voci della famiglia: validazione, eventi cifrati, ricostruzione dello stato |
 | `casecal/familylog.py` | registro di famiglia su GitHub: lettura notturna e impostazioni per la pagina |
 | `casecal/alerts.py` | segnalazione al proprietario delle date da far bloccare |
+| `casecal/bookingsite.py` | invio al sito di prenotazione delle date non prenotabili (solo date) |
 | `casecal/costs.py` | foglio Excel delle spese → voci per casa, con i suoi controlli |
 | `casecal/rules.py` | regole della casa: prima pagina del documento Word → paragrafi da mostrare |
 | `casecal/photos.py` | foto delle case: da un file qualsiasi a un'immagine piccola e senza metadati |
@@ -772,6 +869,7 @@ le variabili d'ambiente del passo 1, e quelle del passo 7 per il P&L).
 | `casecal/web/` | la pagina: decifratura, logica del calendario, registro (`store.js`), interfaccia |
 | `tests/portal_html.py` | pagine sintetiche con la stessa struttura del portale |
 | `tests/github_fake.py` | controfigura dell'API di GitHub usata dal registro e dalla segnalazione |
+| `tests/bookingsite_fake.py` | controfigura del sito di prenotazione che riceve le date |
 | `tests/workbooks.py` | fogli di spese inventati, nel formato che il job si aspetta |
 | `tests/pictures.py` | immagini inventate, disegnate sul momento dai test |
 | `tests/fixtures/entry_status.json` | casi su cui job notturno e pagina devono dare lo stesso stato a un periodo |

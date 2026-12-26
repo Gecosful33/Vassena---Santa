@@ -10,7 +10,9 @@ from functools import cache
 from typing import Sequence
 
 from . import r2
+from .bookingsite import push_availability, settings_problem
 from .config import (
+    BOOKING_SITE_SECRETS,
     COSTS_SECRETS,
     DEFAULT_CONFIG,
     ConfigError,
@@ -143,6 +145,15 @@ def cmd_check(args: argparse.Namespace) -> int:
             _problem("warning", f"spese per il P&L: {exc}")
         else:
             _say("spese per il P&L: configurate")
+    site_url, site_token = (os.environ.get(name, "").strip() for name in BOOKING_SITE_SECRETS)
+    # Only the shape of the two settings can be told without asking the site.
+    unusable = settings_problem(site_url, site_token)
+    if not site_url and not site_token:
+        _say("sito di prenotazione: non collegato (BOOKING_SITE_URL assente), le date non vengono inviate")
+    elif unusable:
+        _problem("warning", f"sito di prenotazione: {unusable}")
+    else:
+        _say("sito di prenotazione: configurato")
     return EXIT_OK
 
 
@@ -255,6 +266,22 @@ def cmd_sync(args: argparse.Namespace) -> int:
         report.warnings["avvisi"] = [alert_problem]
     if alert:
         _say(f"avviso al proprietario: {ALERT_WORDS[alert]}")
+    # The public booking site: told which nights are taken, so that it takes no request for
+    # them. Optional; whatever becomes of it, the page is published all the same.
+    booking_site = push_availability(
+        config,
+        snapshot,
+        report,
+        family_layer,
+        url=os.environ.get("BOOKING_SITE_URL", "").strip() or None,
+        token=os.environ.get("BOOKING_SITE_TOKEN", "").strip() or None,
+        now=now,
+    )
+    if booking_site.warnings:
+        report.warnings["sito"] = booking_site.warnings
+    if booking_site.updated:
+        # How many houses, never which nights: the log is public.
+        _notice(f"sito di prenotazione: aggiornato (case: {len(booking_site.updated)})")
     # The control panel: WiFi, heating and cooling, the lake. Its faults are told, and shown
     # in the panel itself; they never make the night's run a failed one.
     previous_status = load_previous().status if any(p.climate or p.lake for p in config.properties) else None
