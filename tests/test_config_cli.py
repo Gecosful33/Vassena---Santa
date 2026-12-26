@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -5,7 +6,9 @@ from urllib.parse import unquote
 
 import pytest
 
-from casecal import cli, sync
+import requests
+
+from casecal import bookingsite, cli, sync
 from casecal.config import (
     OPTIONAL_SECRETS,
     ConfigError,
@@ -20,10 +23,11 @@ from casecal.demo import DEMO_PASSPHRASE, demo_snapshot
 from casecal.errors import TransportError
 from casecal.family import encode_event
 from casecal.familylog import ISSUE_TITLE, GitHubLog
-from casecal.model import BOOKING, CLOSED, PropertySnapshot
+from casecal.model import BOOKING, CLOSED, PropertySnapshot, Stay
 from casecal.photos import MAX_SOURCE_BYTES, prepare
 from casecal.r2 import Entry, NotFound, StorageError
 from casecal.site import extract_envelope
+from bookingsite_fake import Answer, FakeSite
 from github_fake import TOKEN, FakeGitHub
 from pictures import picture
 from workbooks import workbook, year_rows
@@ -291,6 +295,25 @@ def test_check_says_whether_the_costs_behind_the_profit_and_loss_are_set_up(monk
     assert "configurate" not in output and "case-private" not in output
 
 
+def test_check_says_whether_the_booking_site_is_set_up(monkeypatch, capsys):
+    _, output = run_cli(monkeypatch, capsys, ["check"], GOOD_ENV)
+    assert "sito di prenotazione: non collegato" in output
+    linked = {**GOOD_ENV, **BOOKING_SITE}
+    _, output = run_cli(monkeypatch, capsys, ["check"], linked)
+    assert "sito di prenotazione: configurato" in output
+    for name, value, complaint in (
+        ("BOOKING_SITE_TOKEN", "", "manca BOOKING_SITE_TOKEN"),
+        ("BOOKING_SITE_URL", "", "manca BOOKING_SITE_URL"),
+        ("BOOKING_SITE_TOKEN", "troppo-breve", "troppo corto"),
+        ("BOOKING_SITE_URL", "http://prenotazioni.example", "https://"),
+    ):
+        code, output = run_cli(monkeypatch, capsys, ["check"], {**linked, name: value})
+        assert code == cli.EXIT_OK  # the calendar itself is fine
+        assert "sito di prenotazione: " in output and complaint in output
+        assert "prenotazioni.example" not in output and BOOKING_SITE["BOOKING_SITE_TOKEN"] not in output
+        assert "troppo-breve" not in output
+
+
 def test_check_names_what_is_missing_without_printing_values(monkeypatch, capsys):
     env = {k: v for k, v in GOOD_ENV.items() if k != "VASSENA_KB_PASS"}
     code, output = run_cli(monkeypatch, capsys, ["check"], env)
@@ -417,6 +440,127 @@ def test_sync_reports_an_alert_that_could_not_be_written(monkeypatch, capsys, tm
     family, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None)
     assert len(family["properties"]) == 2  # the page is published all the same
     assert "avvisi: avviso al proprietario non aggiornato" in printed and "degraded=true" in outputs
+
+
+BOOKING_SITE = {"BOOKING_SITE_URL": "https://prenotazioni.example/",
+                "BOOKING_SITE_TOKEN": "segreto-del-sito-0123456789-abcdefghijklmnopqrstuvwxyz"}
+
+
+def stand_in_site(monkeypatch, site):
+    """Have ``casecal sync`` talk to a stand-in for the booking site, without the wait between two tries."""
+    def push(*args, **settings):
+        return bookingsite.push_availability(*args, session=site, pause=lambda seconds: None, **settings)
+
+    monkeypatch.setattr(cli, "push_availability", push)
+    return site
+
+
+def test_sync_tells_the_booking_site_which_nights_are_taken(monkeypatch, capsys, tmp_path):
+    # Dates counted from today: what is over is not sent, and this test must not expire.
+    today = datetime.now(timezone.utc).date()
+    arrival, departure = today + timedelta(days=10), today + timedelta(days=14)
+    entry = {**ENTRY, "start": (today + timedelta(days=30)).isoformat(), "end": (today + timedelta(days=37)).isoformat()}
+    key = derive_key(GOOD_ENV["FAMILY_PASSPHRASE"], site_salt("owner/repo"))
+    github = FakeGitHub(issues=[{"number": 7, "title": ISSUE_TITLE}],
+                        comments={7: [encode_event(key, {"t": "set", **entry})]})
+    site = stand_in_site(monkeypatch, FakeSite())
+    family, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, github, FAMILY_LOG_TOKEN=TOKEN, **BOOKING_SITE)
+    (call,) = site.calls
+    assert call["url"] == "https://prenotazioni.example/api/sync/casecal" and call["redirects"] is False
+    assert call["headers"]["Authorization"] == "Bearer " + BOOKING_SITE["BOOKING_SITE_TOKEN"]
+    sent = json.loads(call["data"])
+    assert sent["version"] == 1 and [row["id"] for row in sent["properties"]] == ["santa", "vassena"]
+    santa, vassena = sent["properties"]
+    assert santa["stays"] == [] and santa["family"] == [[entry["start"], entry["end"]]]
+    assert vassena["stays"] == [] and vassena["family"] == []
+    assert santa["fetched_at"] == sent["generated_at"] == family["generated_at"]
+    assert "Ermenegilda" not in call["data"].decode("utf-8") and "Ermenegilda" in json.dumps(family)
+    assert "sito di prenotazione: aggiornato (case: 2)" in printed
+    assert "sito:" not in printed and "degraded=false" in outputs
+    assert entry["start"] not in printed and "prenotazioni.example" not in printed
+
+    # With guests on the portal, and that portal alone answering.
+    def santa_let_and_vassena_down(prop, credentials, years, now):
+        if prop.id == "vassena":
+            raise TransportError("nessuna risposta")
+        read = empty_house(prop, credentials, years, now)
+        read.stays = [Stay(arrival, departure, BOOKING, channel="Airbnb", guests=4)]
+        return read
+
+    site.calls.clear()
+    monkeypatch.setattr("casecal.portal.fetch_property", santa_let_and_vassena_down)
+    code, printed = run_cli(monkeypatch, capsys, ["sync", "--out", str(tmp_path / "b")], {**GOOD_ENV, **BOOKING_SITE})
+    assert code == cli.EXIT_OK
+    (santa,) = json.loads(site.calls[0]["data"])["properties"]  # nothing of Vassena, which was not read
+    assert set(santa) == {"id", "fetched_at", "from", "to", "stays"}  # nor of the family, whose log is not set up
+    assert santa["id"] == "santa" and santa["stays"] == [[arrival.isoformat(), departure.isoformat(), "b"]]
+    assert "Airbnb" not in site.calls[0]["data"].decode("utf-8")
+    assert "sito di prenotazione: aggiornato (case: 1)" in printed and arrival.isoformat() not in printed
+
+
+def test_sync_sends_the_familys_periods_even_when_the_log_has_something_else_to_report(monkeypatch, capsys, tmp_path):
+    # The log's issue cannot be locked: the run says so, on every run, until someone sees to it.
+    # The entries were read whole all the same, and a new period must close its nights on the site.
+    today = datetime.now(timezone.utc).date()
+    entry = {**ENTRY, "start": (today + timedelta(days=30)).isoformat(), "end": (today + timedelta(days=37)).isoformat()}
+    key = derive_key(GOOD_ENV["FAMILY_PASSPHRASE"], site_salt("owner/repo"))
+    github = FakeGitHub(issues=[{"number": 7, "title": ISSUE_TITLE, "locked": False}],
+                        comments={7: [encode_event(key, {"t": "set", **entry})]})
+    github.lock_status = 403
+    site = stand_in_site(monkeypatch, FakeSite())
+    _, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, github, FAMILY_LOG_TOKEN=TOKEN, **BOOKING_SITE)
+    assert "registro: blocco del registro" in printed and "degraded=true" in outputs
+    santa, vassena = json.loads(site.calls[0]["data"])["properties"]
+    assert santa["family"] == [[entry["start"], entry["end"]]] and vassena["family"] == []
+    assert "sito di prenotazione: aggiornato (case: 2)" in printed and "sito:" not in printed
+
+    # Events that do not open are another matter: a period may be missing, and none is sent.
+    other_key = derive_key("un'altra password di famiglia", site_salt("owner/repo"))
+    github = FakeGitHub(issues=[{"number": 7, "title": ISSUE_TITLE}],
+                        comments={7: [encode_event(other_key, {"t": "set", **entry})]})
+    site = stand_in_site(monkeypatch, FakeSite())
+    _, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, github, FAMILY_LOG_TOKEN=TOKEN, **BOOKING_SITE)
+    assert all("family" not in row and "stays" in row for row in json.loads(site.calls[0]["data"])["properties"])
+    assert "sito: periodi della famiglia non inviati al sito di prenotazione" in printed and "degraded=true" in outputs
+
+
+def test_sync_without_the_settings_of_the_booking_site_tells_nobody(monkeypatch, capsys, tmp_path):
+    class Unreachable:
+        def post(self, *args, **kwargs):
+            raise AssertionError("no booking site is set up: nothing may be sent")
+
+    stand_in_site(monkeypatch, Unreachable())
+    _, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None)
+    # Not the bare word: the lake's reading has a "sito" of its own to complain about when it is not there.
+    assert "sito di prenotazione" not in printed and "sito:" not in printed and "degraded=false" in outputs
+
+
+def test_sync_publishes_the_page_whatever_becomes_of_the_booking_site(monkeypatch, capsys, tmp_path):
+    for answer, told in (
+        (requests.ConnectionError("no route to prenotazioni.example"), "sito non raggiungibile (ConnectionError)"),
+        (Answer(401, {"error": "unauthorized"}), "token rifiutato (HTTP 401)"),
+        (Answer(500), "HTTP 500"),
+    ):
+        site = stand_in_site(monkeypatch, FakeSite(answer))
+        family, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None, **BOOKING_SITE)
+        assert len(family["properties"]) == 2  # the calendar is published all the same
+        assert f"sito: sito di prenotazione non aggiornato ({told}" in printed
+        assert "aggiornato (case" not in printed and "prenotazioni.example" not in printed
+        assert "degraded=true" in outputs  # like the costs and the photos: the job fails after publishing
+    # Half the settings: nothing is sent, and the run says which one is missing.
+    site = stand_in_site(monkeypatch, FakeSite())
+    _, printed, outputs = run_sync(monkeypatch, capsys, tmp_path, None, BOOKING_SITE_URL=BOOKING_SITE["BOOKING_SITE_URL"])
+    assert site.calls == [] and "manca BOOKING_SITE_TOKEN" in printed and "degraded=true" in outputs
+
+
+def test_the_demo_never_tells_the_booking_site(monkeypatch, capsys, tmp_path):
+    def nothing_to_send(*args, **settings):
+        raise AssertionError("invented nights are nobody's availability")
+
+    monkeypatch.setattr(cli, "push_availability", nothing_to_send)
+    monkeypatch.setattr(requests.Session, "send", nothing_to_send)  # nor anything else, to anyone
+    code, output = run_cli(monkeypatch, capsys, ["demo", "--out", str(tmp_path)], BOOKING_SITE)
+    assert code == cli.EXIT_OK and "sito di prenotazione" not in output
 
 
 def published_figures(tmp_path):

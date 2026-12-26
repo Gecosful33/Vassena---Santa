@@ -111,6 +111,14 @@ jobs:
           DAIKIN_CLIENT_ID: ${{ secrets.DAIKIN_CLIENT_ID }}
           DAIKIN_CLIENT_SECRET: ${{ secrets.DAIKIN_CLIENT_SECRET }}
           DAIKIN_REFRESH_TOKEN: ${{ secrets.DAIKIN_REFRESH_TOKEN }}
+          # Facoltativi, tutti e due insieme: collegano il calendario al sito di prenotazione
+          # (vedi README, passo 12). Dopo ogni lettura il job manda al sito le sole date in cui
+          # una casa non è prenotabile: prenotazioni e chiusure lette dai portali, periodi
+          # segnati dalla famiglia. Nessun nome, canale o importo. BOOKING_SITE_URL è
+          # l'indirizzo del sito; BOOKING_SITE_TOKEN è lo stesso valore che il sito ha nel
+          # proprio secret CASECAL_SYNC_TOKEN. Sui portali il job continua a leggere soltanto.
+          BOOKING_SITE_URL: ${{ secrets.BOOKING_SITE_URL }}
+          BOOKING_SITE_TOKEN: ${{ secrets.BOOKING_SITE_TOKEN }}
           # Il token del workflow stesso: apre e commenta la segnalazione per il proprietario.
           # Deve scriverla GitHub Actions, non il proprietario: nessuno riceve notifiche di
           # ciò che fa da sé.

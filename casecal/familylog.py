@@ -260,6 +260,7 @@ class FamilyState:
     log: dict[str, Any] | None  # how the page reaches the log; None = editing is off
     warnings: list[str]
     fresh: bool = False  # the log itself was read in this run (not carried over from the page online)
+    unreadable: int = 0  # events of that read that would not open: a period may be missing from the entries
 
 
 def read_family_state(
@@ -332,4 +333,5 @@ def read_family_state(
         },
         warnings=warnings,
         fresh=True,
+        unreadable=unreadable,
     )

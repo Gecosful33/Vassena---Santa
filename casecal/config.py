@@ -36,10 +36,14 @@ DEFAULT_CHECK_OUT = "11:00"
 # kept (a private Cloudflare R2 bucket) and the read-only key that fetches it.
 # The houses' photos are kept beside that spreadsheet and need no setting of their own.
 # COSTS_R2_URL may hold the Account ID alone when ``properties.toml`` names the bucket.
+# The two BOOKING_SITE_* link the calendar to the public booking site: its address, and
+# the token it accepts the houses' taken nights with (see bookingsite.py).
 COSTS_SECRETS = ("COSTS_R2_URL", "COSTS_R2_ACCESS_KEY_ID", "COSTS_R2_SECRET_ACCESS_KEY")
+BOOKING_SITE_SECRETS = ("BOOKING_SITE_URL", "BOOKING_SITE_TOKEN")
 OPTIONAL_SECRETS = (
     "FAMILY_LOG_TOKEN", "OLD_FAMILY_PASSPHRASE", "FAMILY_GROUPS", "OWNER_PASSPHRASE", *COSTS_SECRETS,
     *DEVICE_SECRETS,  # the accounts of the heating and cooling apps, for the control panel
+    *BOOKING_SITE_SECRETS,
 )
 GROUP_LIMIT, GROUP_NAME_LIMIT = 8, 40
 
